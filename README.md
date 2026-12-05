@@ -52,27 +52,20 @@ The application uses a local H2 database by default. Its data is stored in
 `./utopia.mv.db` relative to the directory where the application starts. The
 database schema is created automatically on first run.
 
-    java -jar target/utopia.jar
-
-Set `UTOPIA_AUTHORISATION_TOKEN` at runtime to authorize requests that change
-game assets. Without a token, those requests are rejected:
+### H2
 
     export UTOPIA_AUTHORISATION_TOKEN=your-secret-token
     java -jar target/utopia.jar
 
-Spring Boot configures HikariCP for both H2 and PostgreSQL. To use PostgreSQL,
-select its profile and provide the connection settings:
+### PostgreSQL
 
+To use PostgreSQL, select its profile and provide the connection settings:
+
+    export UTOPIA_AUTHORISATION_TOKEN=your-secret-token
     UTOPIA_DATABASE=postgres UTOPIA_DATABASE_HOST=localhost \
       UTOPIA_DATABASE_PORT=5432 UTOPIA_DATABASE_NAME=utopia \
       UTOPIA_DATABASE_USER=utopia UTOPIA_DATABASE_PASSWORD=secret \
       java -jar target/utopia.jar
-
-Spring Boot creates the schema on startup for both H2 and PostgreSQL. The SQL
-files are in `src/main/resources/database/`; they can be applied again on later
-starts. Database credentials are supplied at runtime, not through Maven settings.
-To start over with H2, stop the app and delete `utopia.mv.db` from its working
-directory.
 
 ### Configure 
 
