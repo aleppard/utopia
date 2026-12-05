@@ -13,21 +13,29 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  *
  */
-public class TraversalService extends Service
+@RequiredArgsConstructor
+@Service
+public class TraversalService
 {
     private static final Logger LOGGER =
         Logger.getLogger(TraversalService.class.getName());
 
+    private final DatabaseService databaseService;
+    
     public Traversal getUserSeen(long userId,
                                  int startX,
                                  int startY,
                                  int width,
                                  int height) {
         Traversal traversal = new Traversal(startX, startY, width, height);
-        try (Connection connection = getConnection()) {
+        try (Connection connection = databaseService.getConnection()) {
             PreparedStatement preparedStatement =
                 connection.prepareStatement("SELECT x, y, has_seen FROM traversals WHERE user_id = ? AND x >= ? AND y >= ? AND x < ? AND y < ?");
             preparedStatement.setLong(1, userId);
@@ -100,7 +108,7 @@ public class TraversalService extends Service
     }
     
     public void updateUserSeen(long userId, Integer[][] coordinates) {
-        try (Connection connection = getConnection()) {
+        try (Connection connection = databaseService.getConnection()) {
             PreparedStatement preparedStatement = connection.prepareStatement("INSERT INTO traversals (user_id, x, y, has_seen, has_visited) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, x, y) DO UPDATE SET has_seen = true");
             connection.setAutoCommit(false);            
             

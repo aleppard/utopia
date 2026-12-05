@@ -10,17 +10,24 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 /**
  * Servlet to retrieve map.
  */
-public class MapServlet extends HttpServlet
-{
+@RequiredArgsConstructor
+@RestController
+public class MapServlet
+{    
    private static final Logger LOGGER =
        Logger.getLogger(MapServlet.class.getName());
 
-    private MapService service = new MapService();
-    private AuthorisationService authorisationService =
-        new AuthorisationService();
+   private final MapService service;
+   private final AuthorisationService authorisationService;
     
     /**
      * Retrieve full map:
@@ -31,8 +38,9 @@ public class MapServlet extends HttpServlet
      *
      * GET /map.json?start_x=...&start_x=...&width=...&height=...
      */
-    @Override public void doGet(HttpServletRequest request,
-                                HttpServletResponse response)
+    @GetMapping({"/api/v0/map.json"})
+    public void doGet(HttpServletRequest request,
+                      HttpServletResponse response)
         throws IOException {
 
         // @todo A better approach would be to use gRPC and cache 16x16 chunks
@@ -67,8 +75,9 @@ public class MapServlet extends HttpServlet
      * Upload a map which can be a list of tile IDs or tile codes for each 
      * square in the map.
      */
-    @Override public void doPost(HttpServletRequest request,
-                                 HttpServletResponse response)
+    @PostMapping({"/api/v0/map.json"})    
+    public void doPost(HttpServletRequest request,
+                       HttpServletResponse response)
         throws IOException {
 
         authorisationService.checkAuthorised(request);

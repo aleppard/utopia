@@ -14,22 +14,27 @@ import java.util.Map;
 
 import javax.imageio.ImageIO;
 
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.io.IOUtils;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 /**
  * Servlet to add or retrieve tile images.
  */
-public class TileImageServlet extends HttpServlet
+@RequiredArgsConstructor
+@RestController
+public class TileImageServlet
 {
-    private TileService tileService = new TileService();
-    private ConfigurationService configurationService =
-        new ConfigurationService();    
-    private AuthorisationService authorisationService =
-        new AuthorisationService(configurationService);
+    private final TileService tileService;
+    private final ConfigurationService configurationService;
+    private final AuthorisationService authorisationService;
     
     // @todo Generalise these iterators and re-use for AvatarImageServlet.
     
@@ -97,8 +102,9 @@ public class TileImageServlet extends HttpServlet
      * @param x, y, width, height Optional region in composite image to import
      * in pixels. If not specified imports the entire image as a series of tiles.
      */
-    @Override public void doPost(HttpServletRequest request,
-                                 HttpServletResponse response)
+    @PostMapping({"/api/v0/tile.png"})
+    public void doPost(HttpServletRequest request,
+                       HttpServletResponse response)
         throws IOException {
 
         authorisationService.checkAuthorised(request);
@@ -191,8 +197,9 @@ public class TileImageServlet extends HttpServlet
      * @param id tile ID or tile code
      * @todo Add support for retrieving multiple tiles in a single request.
      */
-    @Override public void doGet(HttpServletRequest request,
-                                HttpServletResponse response)
+    @GetMapping({"/api/v0/tile.png"})    
+    public void doGet(HttpServletRequest request,
+                      HttpServletResponse response)
         throws IOException {
 
         response.setContentType("image/png");

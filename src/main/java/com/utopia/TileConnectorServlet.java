@@ -13,22 +13,29 @@ import com.fasterxml.jackson.databind.DeserializationConfig;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 /**
  * Servlet to add new tile connectors.
  */
-public class TileConnectorServlet extends HttpServlet
+@RequiredArgsConstructor
+@RestController
+public class TileConnectorServlet
 {
-    private TileConnectorService service = new TileConnectorService();
-    private AuthorisationService authorisationService =
-        new AuthorisationService();
+    private final TileConnectorService service;
+    private final AuthorisationService authorisationService;
     
     /**
      * Add new tile connections.
      *
      * POST /tile_connection.json
      */
-    @Override public void doPost(HttpServletRequest request,
-                                 HttpServletResponse response)
+    @PostMapping({"/api/v0/tile_connector.json"})
+    public void doPost(HttpServletRequest request,
+                       HttpServletResponse response)
         throws IOException {
 
         authorisationService.checkAuthorised(request);

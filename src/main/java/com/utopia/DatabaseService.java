@@ -6,19 +6,25 @@ import java.sql.SQLException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  *
  */
-public class Service
+@RequiredArgsConstructor
+@Service
+public class DatabaseService
 {
     private static final Logger LOGGER =
-        Logger.getLogger(Service.class.getName());
-    
-    public Service() {}
+        Logger.getLogger(DatabaseService.class.getName());
 
-    protected Connection getConnection() {
+    private final ConnectionPool connectionPool;
+    
+    public Connection getConnection() {
         try {
-            return ConnectionPool.getConnection();
+            return connectionPool.getConnection();
         }
         catch (SQLException exception) {
             LOGGER.log(Level.SEVERE,

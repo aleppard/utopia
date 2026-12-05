@@ -13,18 +13,29 @@ import java.util.Random;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import jakarta.annotation.PostConstruct;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  * Access avatar images and avatar meta-data in the database.
  */
-public class AvatarService extends Service
+@RequiredArgsConstructor
+@Service
+public class AvatarService
 {
     private static final Logger LOGGER =
         Logger.getLogger(AvatarService.class.getName());
 
     private List<Long> userAvatarIds;
-    private Random random = new Random();
+    private final Random random = new Random();
+
+    private final DatabaseService databaseService;
     
-    public AvatarService() {
+    @PostConstruct    
+    public void load() {
         findUserAvatarIds();
     }
 
@@ -32,7 +43,7 @@ public class AvatarService extends Service
         userAvatarIds = new ArrayList();
     
         // Find the list of player avatar IDs.
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             User user = new User();
             PreparedStatement preparedStatement =
                 connection.prepareStatement
@@ -63,7 +74,7 @@ public class AvatarService extends Service
     }
     
     public void add(final List<Avatar> avatars) {
-        try (Connection connection = getConnection()) {                    
+        try (Connection connection = databaseService.getConnection()) {                    
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("INSERT INTO avatars (description, avatar_type) VALUES (?, ?::avatar_type)");
@@ -85,7 +96,7 @@ public class AvatarService extends Service
     }
 
     public byte[] getImage(long id) {
-        try (Connection connection = getConnection()) {                    
+        try (Connection connection = databaseService.getConnection()) {                    
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("SELECT image FROM avatars WHERE id=?");
@@ -108,7 +119,7 @@ public class AvatarService extends Service
     }
 
     public void setImage(long id, byte[] image) {
-        try (Connection connection = getConnection()) {                    
+        try (Connection connection = databaseService.getConnection()) {                    
             PreparedStatement preparedStatement = connection.prepareStatement("UPDATE avatars SET image=? WHERE id=?");
             preparedStatement.setBytes(1, image);
             preparedStatement.setLong(2, id);

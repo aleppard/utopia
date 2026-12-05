@@ -13,23 +13,29 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  * Access tile images and tile meta-data in the database.
  */
-public class TileService extends Service
+@RequiredArgsConstructor
+@Service
+public class TileService
 {
     private static final Logger LOGGER =
         Logger.getLogger(TileService.class.getName());
 
-    private TileConnectorService tileConnectorService =
-        new TileConnectorService();
+    private final DatabaseService databaseService;
+    private final TileConnectorService tileConnectorService;
 
     /**
      * Return map that maps tile codes to their IDs in the database.
      * @todo Cache this?
      */
     public HashMap<String, Long> getCodeToIdMap() {
-        try (Connection connection = getConnection()) {            
+        try (Connection connection = databaseService.getConnection()) {            
             HashMap<String, Long> map = new HashMap<>();
             
             PreparedStatement preparedStatement =
@@ -57,7 +63,7 @@ public class TileService extends Service
      * Return tile ID for tile with code or null if not found.
      */
     public Long getTileId(final String code) {
-        try (Connection connection = getConnection()) {            
+        try (Connection connection = databaseService.getConnection()) {            
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("SELECT id FROM tiles WHERE code=? LIMIT 1");
@@ -78,7 +84,7 @@ public class TileService extends Service
     }
     
     public HashMap<Long, Boolean> getTraverseability() {
-        try (Connection connection = getConnection()) {            
+        try (Connection connection = databaseService.getConnection()) {            
             // @todo Using an array would be better here.
             HashMap<Long, Boolean> traverseability = new HashMap<>();
             
@@ -108,7 +114,7 @@ public class TileService extends Service
         final HashMap<String, Long> tileConnectorCodeToIdMap =
             tileConnectorService.getCodeToIdMap();
         
-        try (Connection connection = getConnection()) {                    
+        try (Connection connection = databaseService.getConnection()) {                    
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("INSERT INTO tiles (tile_type, is_traverseable, north_connector_id, east_connector_id, south_connector_id, west_connector_id, code, description) VALUES (?::tile_type, ?, ?, ?, ?, ?, ?, ?)");
@@ -140,7 +146,7 @@ public class TileService extends Service
     }
 
     public byte[] getImage(long id) {
-        try (Connection connection = getConnection()) {                    
+        try (Connection connection = databaseService.getConnection()) {                    
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("SELECT image FROM tiles WHERE id=?");
@@ -162,7 +168,7 @@ public class TileService extends Service
     }
 
     public void setImage(long id, byte[] image) {
-        try (Connection connection = getConnection()) {                    
+        try (Connection connection = databaseService.getConnection()) {                    
             PreparedStatement preparedStatement = connection.prepareStatement("UPDATE tiles SET image=? WHERE id=?");
             preparedStatement.setBytes(1, image);
             preparedStatement.setLong(2, id);

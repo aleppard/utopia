@@ -8,17 +8,26 @@ import java.util.Properties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import jakarta.annotation.PostConstruct;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  * Access to configuration settings stored in config.properties.
  */
+@RequiredArgsConstructor
+@Service
 public class ConfigurationService
 {
     private static final Logger LOGGER =
         Logger.getLogger(ConfigurationService.class.getName());
 
     private Properties properties = new Properties();
-    
-    public ConfigurationService() {
+
+    @PostConstruct    
+    public void load() {
         try {
             InputStream input =
                 ConfigurationService.class.getClassLoader().getResourceAsStream

@@ -12,21 +12,29 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  * Access to tile connectios stored in the database. A tile connection
  * defines which adjacent tiles can be neighbours.
  */
-public class TileConnectorService extends Service
+@RequiredArgsConstructor
+@Service
+public class TileConnectorService
 {
     private static final Logger LOGGER =
         Logger.getLogger(TileConnectorService.class.getName());
 
+    private final DatabaseService databaseService;
+    
     /**
      * Return map that maps tile connector codes to their IDs in the database.
      * @todo Cache this?
      */
     public HashMap<String, Long> getCodeToIdMap() {
-        try (Connection connection = getConnection()) {            
+        try (Connection connection = databaseService.getConnection()) {            
             HashMap<String, Long> map = new HashMap<>();
             
             PreparedStatement preparedStatement =
@@ -51,7 +59,7 @@ public class TileConnectorService extends Service
     }
     
     public void add(final List<TileConnector> tileConnectors) {
-        try (Connection connection = getConnection()) {                    
+        try (Connection connection = databaseService.getConnection()) {                    
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("INSERT INTO tile_connectors (code, description) VALUES (?, ?)");

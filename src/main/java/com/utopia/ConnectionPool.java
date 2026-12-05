@@ -13,15 +13,21 @@ import java.util.logging.Logger;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
+import org.springframework.beans.factory.annotation.Autowired;
+
+import org.springframework.stereotype.Service;
+
+@Service
 public class ConnectionPool {
 
     private static final Logger LOGGER =
         Logger.getLogger(ConnectionPool.class.getName());
     
-    private static HikariConfig config;
-    private static HikariDataSource datasource;
+    private HikariConfig config;
+    private HikariDataSource datasource;
 
-    static {
+    @Autowired
+    public ConnectionPool() {
         try {
             // Load PostgreSQL driver.
             Class.forName("org.postgresql.Driver");
@@ -87,9 +93,7 @@ public class ConnectionPool {
         }
     }
     
-    public static Connection getConnection() throws SQLException {
+    public Connection getConnection() throws SQLException {
         return datasource.getConnection();
     }
-    
-    private ConnectionPool() {}
 }

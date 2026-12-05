@@ -14,10 +14,18 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import jakarta.annotation.PostConstruct;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  * Access the game map stored in the database.
  */
-public class MapService extends Service
+@RequiredArgsConstructor
+@Service
+public class MapService
 {
     private static final Logger LOGGER =
         Logger.getLogger(MapService.class.getName());
@@ -27,14 +35,16 @@ public class MapService extends Service
     private int maxX = 0;
     private int maxY = 0;
 
-    private TileService tileService = new TileService();
-    
-    public MapService() {
+    private final DatabaseService databaseService;
+    private final TileService tileService;
+
+    @PostConstruct
+    public void load() {
         findMinMax();
     }
 
     private void findMinMax() {
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             PreparedStatement preparedStatement =
                 connection.prepareStatement("SELECT MIN(x), MAX(x), MIN(y), MAX(y) FROM game_map");
             ResultSet resultSet = preparedStatement.executeQuery();
@@ -76,7 +86,7 @@ public class MapService extends Service
     }
     
     public Map getMap() {
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             Map map = new Map(minX,
                               minY,
                               getWidth(),
@@ -131,7 +141,7 @@ public class MapService extends Service
 
     // @todo Pass Region.
     public Map getMap(int startX, int startY, int width, int height) {
-        try (Connection connection = getConnection()) {
+        try (Connection connection = databaseService.getConnection()) {
             // @todo Roll this protection out everywhere and move to
             // the Region class.
             startX = Math.max(startX, minY);
@@ -217,7 +227,7 @@ public class MapService extends Service
         HashMap<String, Long> tileCodeToIdMap =
             tileService.getCodeToIdMap();
         
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             PreparedStatement preparedStatement = connection.prepareStatement("INSERT INTO game_map (x, y, base_tile_id, overlay_tile1_id, overlay_tile2_id, overlay_tile3_id, is_traverseable) VALUES (?, ?, ?, ?, ?, ?, ?)");           
             for (int i = 0; i < map.height; i++) {
                 int y = map.startY + i;

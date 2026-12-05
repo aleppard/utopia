@@ -3,18 +3,21 @@ package com.utopia;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  * Create new users.
  */
-public class CreateNewUserService extends Service
+@RequiredArgsConstructor
+@Service
+public class CreateNewUserService
 {
-    private UserService userService;
-    private AvatarService avatarService = new AvatarService();
-    private NameGenerator nameGenerator = new NameGenerator();
+    private final UserService userService;
+    private final AvatarService avatarService;
     
-    public CreateNewUserService(UserService userService) {
-        this.userService = userService;
-    }
+    private final NameGenerator nameGenerator = new NameGenerator();
     
     public User create() {
         final String name = nameGenerator.generateName();

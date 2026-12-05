@@ -4,31 +4,36 @@ import java.io.IOException;
 
 import java.util.List;
 
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import lombok.RequiredArgsConstructor;
+
 import com.fasterxml.jackson.core.type.TypeReference;
+
 import com.fasterxml.jackson.databind.DeserializationConfig;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 /**
  * Servlet to add new tiles.
  */
-public class TileServlet extends HttpServlet
+@RequiredArgsConstructor
+@RestController
+public class TileServlet
 {
-    private TileService service = new TileService();
-    private AuthorisationService authorisationService =
-        new AuthorisationService();
+    private final TileService service;
+    private final AuthorisationService authorisationService;
     
     /**
      * Add new tiles.
-     *
-     * POST /tile.json
      */
-    @Override public void doPost(HttpServletRequest request,
-                                HttpServletResponse response)
+    @PostMapping({"/api/v0/tile.json"})
+    public void doPost(HttpServletRequest request,
+                       HttpServletResponse response)
         throws IOException {
 
         authorisationService.checkAuthorised(request);

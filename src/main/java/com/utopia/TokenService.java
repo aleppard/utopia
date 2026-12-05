@@ -19,15 +19,23 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  *
  */
-public class TokenService extends Service
+@RequiredArgsConstructor
+@Service
+public class TokenService
 {
     private static final Logger LOGGER =
         Logger.getLogger(TokenService.class.getName());
 
     private static final int TOKEN_LENGTH = 64;
+
+    private final DatabaseService databaseService;
     
     public String generateTokenString() {
       StringBuffer token = new StringBuffer();
@@ -42,7 +50,7 @@ public class TokenService extends Service
     }
     
     public String createToken(long userId) {
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("INSERT INTO tokens (created_time, token, user_id) VALUES(?, ?, ?)");
@@ -71,7 +79,7 @@ public class TokenService extends Service
     }
     
     public Token findToken(final String tokenString) {
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("SELECT id, created_time, user_id FROM tokens WHERE token=?");

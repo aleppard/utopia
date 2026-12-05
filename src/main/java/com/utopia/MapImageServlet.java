@@ -14,19 +14,24 @@ import java.awt.image.BufferedImage;
 
 import javax.imageio.ImageIO;
 
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Servlet to retrieve map as image.
  */
-public class MapImageServlet extends HttpServlet
+@RequiredArgsConstructor
+@RestController
+public class MapImageServlet
 {
-    private ConfigurationService configurationService =
-        new ConfigurationService();
-    private MapService mapService = new MapService();
-    private TileService tileService = new TileService();
+    private final ConfigurationService configurationService;
+    private final MapService mapService;
+    private final TileService tileService;
 
     /**
      * Return a list of the unique tile IDs in the given map.
@@ -73,8 +78,9 @@ public class MapImageServlet extends HttpServlet
      * @todo Add ability to specify region of map and add limit to
      * how big an image we can return.
      */
-    @Override public void doGet(HttpServletRequest request,
-                                HttpServletResponse response)
+    @GetMapping({"/api/v0/map.png"})
+    public void doGet(HttpServletRequest request,
+                      HttpServletResponse response)
         throws IOException {
 
         response.setContentType("image/png");

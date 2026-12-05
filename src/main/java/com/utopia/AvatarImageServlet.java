@@ -9,23 +9,28 @@ import java.util.logging.Logger;
 
 import javax.imageio.ImageIO;
 
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Servlet to add or retrieve avatar images.
  */
-public class AvatarImageServlet extends HttpServlet
+@RequiredArgsConstructor
+@RestController
+public class AvatarImageServlet
 {
     private static final Logger LOGGER =
         Logger.getLogger(AvatarImageServlet.class.getName());
     
-    private AvatarService avatarService = new AvatarService();    
-    private ConfigurationService configurationService =
-        new ConfigurationService();
-    private AuthorisationService authorisationService =
-        new AuthorisationService(configurationService);
+    private final AvatarService avatarService;
+    private final AuthorisationService authorisationService;
+    private final ConfigurationService configurationService;
     
     // Number of tile rows in a composite avatar image (south, west, east &
     // north).
@@ -34,7 +39,7 @@ public class AvatarImageServlet extends HttpServlet
     // Number of tile columns in a composite avatar image (frames).
     private final int AVATAR_COLUMN_TILE_COUNT = 3;
     
-   /**
+    /**
      * Add one or more avatar grid composite images from a grid composite image
      * of avatar composites. The avatars are loaded from left-to-right,
      * top-to-bottom. Each composite avatar image should be 4 rows x
@@ -64,8 +69,9 @@ public class AvatarImageServlet extends HttpServlet
      * @param x, y, width, height Optional region in composite image to import
      * in pixels.
      */
-    @Override public void doPost(HttpServletRequest request,
-                                 HttpServletResponse response)
+    @PostMapping({"/api/v0/avatar.png"})    
+    public void doPost(HttpServletRequest request,
+                       HttpServletResponse response)
         throws IOException {
 
         authorisationService.checkAuthorised(request);
@@ -140,13 +146,14 @@ public class AvatarImageServlet extends HttpServlet
         }
     }
     
-   /**
+    /**
      * Retrieve composite avatar image.
      *
      * GET /avatar.png?id=...
      */
-    @Override public void doGet(HttpServletRequest request,
-                                HttpServletResponse response)
+    @GetMapping({"/api/v0/avatar.png"})        
+    public void doGet(HttpServletRequest request,
+                      HttpServletResponse response)
         throws IOException {
 
         response.setContentType("image/png");
@@ -154,9 +161,7 @@ public class AvatarImageServlet extends HttpServlet
         final String idString = request.getParameter("id");
         try {
             long id = Long.parseLong(idString);
-            
-            AvatarService service = new AvatarService();
-            byte[] image = service.getImage(id);
+            byte[] image = avatarService.getImage(id);
             response.getOutputStream().write(image);
         }
         catch (NumberFormatException exception) {

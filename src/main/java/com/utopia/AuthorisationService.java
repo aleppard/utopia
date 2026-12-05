@@ -10,25 +10,23 @@ import java.util.logging.Logger;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  * Check authorisation of a call. Currently only calls to modify the
  * game assets (e.g. map, tiles, etc) require authorisation.
  */
+@RequiredArgsConstructor
+@Service
 public class AuthorisationService
 {
     private static final Logger LOGGER =
         Logger.getLogger(AuthorisationService.class.getName());
 
-    private ConfigurationService configurationService;
+    private final ConfigurationService configurationService;
 
-    public AuthorisationService() {
-        this.configurationService = new ConfigurationService();
-    }
-    
-    public AuthorisationService(ConfigurationService configurationService) {
-        this.configurationService = configurationService;
-    }
-        
     private void checkBearerToken(final String bearerToken) {
         if (!bearerToken.equals(configurationService.getAuthorisationToken())) {
             throw new UnauthorisedException();

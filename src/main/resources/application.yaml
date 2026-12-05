@@ -1,0 +1,6 @@
+spring:
+  profiles:
+    active: @spring.profiles.active@
+
+server:
+  port: 3030

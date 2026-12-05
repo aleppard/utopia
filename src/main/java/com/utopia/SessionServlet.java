@@ -11,10 +11,19 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 /**
  * Servlet to create or retrieve user session.
  */
-public class SessionServlet extends HttpServlet
+@RequiredArgsConstructor
+@RestController
+public class SessionServlet
 {
    private static final Logger LOGGER =
        Logger.getLogger(SessionServlet.class.getName());
@@ -22,14 +31,12 @@ public class SessionServlet extends HttpServlet
     private static final String COOKIE_NAME = "utopia-token";
     private static final String COOKIE_PATH = "/";
 
-    private ConfigurationService configurationService =
-        new ConfigurationService();
-    private MapService mapService = new MapService();    
-    private TokenService tokenService = new TokenService();
-    private TraversalService traversalService = new TraversalService();
-    private UserService userService = new UserService();
-    private CreateNewUserService createNewUserService =
-        new CreateNewUserService(userService);
+    private final ConfigurationService configurationService;
+    private final MapService mapService;
+    private final TokenService tokenService;
+    private final TraversalService traversalService;
+    private final UserService userService;
+    private final CreateNewUserService createNewUserService;
     
     private Cookie findCookie(HttpServletRequest request) {
         final String contextPath = request.getContextPath();
@@ -62,8 +69,9 @@ public class SessionServlet extends HttpServlet
      * The screen_width and screen_height, in tiles, of the client's screen is 
      * passed to determine the initial size of the map returned.
      */
-    @Override public void doPost(HttpServletRequest request,
-                                 HttpServletResponse response)
+    @PostMapping({"/api/v0/session.json"})
+    public void doPost(HttpServletRequest request,
+                       HttpServletResponse response)
         throws IOException {
 
         response.setContentType("application/json; charset=utf-8");
@@ -149,8 +157,9 @@ public class SessionServlet extends HttpServlet
      *
      * @todo Support disparate regions?
      */
-    @Override public void doGet(HttpServletRequest request,
-                                HttpServletResponse response)
+    @GetMapping({"/api/v0/session.json"})
+    public void doGet(HttpServletRequest request,
+                      HttpServletResponse response)
         throws IOException {
         
         response.setContentType("application/json; charset=utf-8");
@@ -191,8 +200,9 @@ public class SessionServlet extends HttpServlet
      * @todo Retrieving new tile data and updating user location happen at
      * the same time. Can we combine these operations?
      */
-    @Override public void doPut(HttpServletRequest request,
-                                HttpServletResponse response)
+    @PutMapping({"/api/v0/session.json"})
+    public void doPut(HttpServletRequest request,
+                      HttpServletResponse response)
         throws IOException {
         
         response.setContentType("application/json; charset=utf-8");

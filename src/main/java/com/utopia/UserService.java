@@ -20,21 +20,29 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.stereotype.Service;
+
 /**
  * Access user entities in the database.
  */
-public class UserService extends Service
+@RequiredArgsConstructor
+@Service
+public class UserService
 {
     private static final Logger LOGGER =
         Logger.getLogger(UserService.class.getName());
 
+    private final DatabaseService databaseService;
+    
     public User createNewUser(final String name,
                               int x, int y,
                               final String direction,
                               final long avatarId) {
         final OffsetDateTime now = OffsetDateTime.now();
 
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             PreparedStatement preparedStatement =
                 connection.prepareStatement
                 ("INSERT INTO users (created_time, last_seen_time, last_x, last_y, last_direction, avatar_name, avatar_id) VALUES (?, ?, ?, ?, ?::direction_type, ?, ?)",
@@ -76,7 +84,7 @@ public class UserService extends Service
     }
 
     public User getUser(long userId) {
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             User user = new User();
             PreparedStatement preparedStatement =
                 connection.prepareStatement
@@ -105,7 +113,7 @@ public class UserService extends Service
     }
 
     public void updateUserLastLocation(long userId, int x, int y, final String direction) {
-        try (Connection connection = getConnection()) {        
+        try (Connection connection = databaseService.getConnection()) {        
             // @todo Also update user's last seen time.
             PreparedStatement preparedStatement = connection.prepareStatement("UPDATE users SET last_x=?, last_y=?, last_direction=?::direction_type WHERE id=?");
             preparedStatement.setInt(1, x);

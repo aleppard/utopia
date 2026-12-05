@@ -11,18 +11,26 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.google.common.io.ByteStreams;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 /**
  * Game servlet.
  *
  * @todo Rename to FileServlet.
  */
-public class GameServlet extends HttpServlet
-{
+@RequiredArgsConstructor
+@RestController
+public class GameServlet {
+
     private static final Logger LOGGER =
         Logger.getLogger(GameServlet.class.getName());
-    
-    @Override public void doGet(HttpServletRequest request,
-                                HttpServletResponse response)
+
+    @GetMapping({"/**"})
+    public void doGet(HttpServletRequest request,
+                      HttpServletResponse response)
         throws IOException {
 
         // Ignore /utopia/ prefix if present.

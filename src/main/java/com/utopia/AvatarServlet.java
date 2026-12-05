@@ -4,7 +4,6 @@ import java.io.IOException;
 
 import java.util.List;
 
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -13,22 +12,28 @@ import com.fasterxml.jackson.databind.DeserializationConfig;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 /**
  * Servlet to add a new avatar.
  */
-public class AvatarServlet extends HttpServlet
-{
-    private AvatarService service = new AvatarService();
-    private AuthorisationService authorisationService =
-        new AuthorisationService();
+@RequiredArgsConstructor
+@RestController
+public class AvatarServlet {
+    private final AvatarService service;
+    private final AuthorisationService authorisationService;
     
     /**
      * Add new avatars.
      *
      * POST /avatar.json
      */
-    @Override public void doPost(HttpServletRequest request,
-                                HttpServletResponse response)
+    @PostMapping({"/api/v0/avatar.json"})
+    public void doPost(HttpServletRequest request,
+                       HttpServletResponse response)
         throws IOException {
 
         authorisationService.checkAuthorised(request);

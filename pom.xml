@@ -4,17 +4,26 @@
   xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.0.5</version>
+    <relativePath/> <!-- lookup parent from repository -->
+  </parent>
+  
   <groupId>com.utopia</groupId>
   <artifactId>utopia</artifactId>
   <version>1.0-SNAPSHOT</version>
-  <packaging>war</packaging>
+  <packaging>jar</packaging>
 
   <name>utopia</name>
+  
   <url>https://utopiathegame.com</url>
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.source>1.8</maven.compiler.source>
     <maven.compiler.target>1.8</maven.compiler.target>
+    <lombok.version>1.18.38</lombok.version>
   </properties>
 
   <profiles>
@@ -26,28 +35,29 @@
       <properties>
         <package.build>development</package.build>
         <node.env>development</node.env>
+        <spring.profiles.active>dev</spring.profiles.active>
       </properties>
     </profile>      
     <profile>
       <id>production</id>
       <properties>
         <package.build>production</package.build>
-        <node.env>production</node.env>        
+        <node.env>production</node.env>
+        <spring.profiles.active>production</spring.profiles.active>        
       </properties>
     </profile>      
   </profiles>
   
   <dependencies>
     <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
       <groupId>jakarta.servlet</groupId>
       <artifactId>jakarta.servlet-api</artifactId>
       <version>5.0.0</version>
       <scope>provided</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.codehaus.cargo</groupId>
-      <artifactId>cargo-maven3-plugin</artifactId>
-      <version>1.9.9</version>
     </dependency>
     <dependency>
       <groupId>org.postgresql</groupId>
@@ -74,6 +84,14 @@
       <artifactId>HikariCP</artifactId>
       <version>4.0.3</version>
     </dependency>
+    <!-- https://mvnrepository.com/artifact/org.projectlombok/lombok -->
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <version>${lombok.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    
     <dependency>
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>
@@ -83,8 +101,7 @@
   </dependencies>
 
   <build>
-    <!-- We name the file ROOT which triggers Tomcat to deploy it at /. -->
-    <finalName>ROOT</finalName>
+    <finalName>utopia</finalName>
     <resources>
       <resource>
         <directory>src/main/resources</directory>
@@ -93,16 +110,16 @@
     </resources>
 
     <plugins>
-      <plugin>
-        <groupId>org.codehaus.mojo</groupId>
-        <artifactId>exec-maven-plugin</artifactId>
-        <version>1.6.0</version>
-        <executions>
-          <execution>
+       <plugin>
+         <groupId>org.codehaus.mojo</groupId>
+         <artifactId>exec-maven-plugin</artifactId>
+         <version>1.6.0</version>
+         <executions>
+           <execution>
             <id>frontend install</id>
-            <goals>
+             <goals>
               <goal>exec</goal>
-            </goals>
+             </goals>
             <phase>generate-resources</phase>
             <configuration>
               <workingDirectory>frontend</workingDirectory>
@@ -113,7 +130,7 @@
                 <argument>--no-optional</argument>
               </arguments>
             </configuration>
-          </execution>
+           </execution>
           <execution>
             <id>frontend build</id>
             <goals>
@@ -132,7 +149,33 @@
               </environmentVariables>
             </configuration>
           </execution>          
+         </executions>
+       </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>repackage</goal>
+            </goals>
+          </execution>
         </executions>
+      </plugin>
+      <plugin>
+	<groupId>org.apache.maven.plugins</groupId>
+	<artifactId>maven-compiler-plugin</artifactId>
+	<configuration>
+	  <source>${maven.compiler.source}</source>
+	  <target>${maven.compiler.target}</target>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+              <version>${lombok.version}</version>
+            </path>
+          </annotationProcessorPaths>
+	</configuration>
       </plugin>
       <plugin>
         <artifactId>maven-resources-plugin</artifactId>
@@ -145,7 +188,7 @@
               <goal>copy-resources</goal>
             </goals>
             <configuration>
-              <outputDirectory>target/ROOT/WEB-INF/classes/web/js</outputDirectory>
+              <outputDirectory>target/classes/web/js</outputDirectory>
               <resources>
                 <resource>
                   <directory>frontend/dist/</directory>
@@ -200,40 +243,6 @@
         <plugin>
           <artifactId>maven-project-info-reports-plugin</artifactId>
           <version>3.0.0</version>
-        </plugin>
-        <plugin>
-          <artifactId>maven-war-plugin</artifactId>
-          <configuration>
-            <attachClasses>true</attachClasses>
-            <webResources>
-              <resource>
-                <directory>src/main/webapp</directory>
-                <filtering>true</filtering>
-              </resource>
-            </webResources>
-          </configuration>
-        </plugin>
-        <plugin>
-          <groupId>org.codehaus.cargo</groupId>
-          <artifactId>cargo-maven3-plugin</artifactId>
-          <version>1.9.9</version>
-          <configuration>
-            <container>
-              <containerId>tomcat10x</containerId>
-              <type>remote</type>
-            </container>
-            <configuration>
-              <type>runtime</type>
-              <properties>
-                <cargo.server.settings>utopia</cargo.server.settings>
-                <!-- Tomcat properties defined in ~/.m2/settings.xml -->
-                <cargo.remote.username>${tomcat.user}</cargo.remote.username>
-                <cargo.remote.password>${tomcat.password}</cargo.remote.password>
-                <cargo.hostname>${tomcat.host}</cargo.hostname>
-                <cargo.servlet.port>${tomcat.port}</cargo.servlet.port>
-              </properties>
-            </configuration>
-          </configuration>
         </plugin>
       </plugins>
     </pluginManagement>
