@@ -1,59 +1,32 @@
 package com.utopia;
 
-import java.io.InputStream;
-import java.io.IOException;
-
-import java.util.Properties;
-
-import java.util.logging.Level;
-import java.util.logging.Logger;
-
-import jakarta.annotation.PostConstruct;
-
-import lombok.RequiredArgsConstructor;
-
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/**
- * Access to configuration settings stored in config.properties.
- */
-@RequiredArgsConstructor
+/** Application settings supplied when the application starts. */
 @Service
-public class ConfigurationService
-{
-    private static final Logger LOGGER =
-        Logger.getLogger(ConfigurationService.class.getName());
+public class ConfigurationService {
+    private final int tileSize;
+    private final int quadSize;
+    private final String authorisationToken;
 
-    private Properties properties = new Properties();
-
-    @PostConstruct    
-    public void load() {
-        try {
-            InputStream input =
-                ConfigurationService.class.getClassLoader().getResourceAsStream
-                ("properties/configuration.properties");
-            properties.load(input);
-        }
-        catch (IOException exception) {
-            Assert.fail("Unable to load properties/configuration.properties.");
-        }
-    }
-
-    public int getQuadSize() {
-        final String quadSize = properties.getProperty("quad_size");
-        Assert.assertNotNull(quadSize);
-        return Integer.parseInt(quadSize);
+    public ConfigurationService(@Value("${utopia.tile-size}") int tileSize,
+                                @Value("${utopia.quad-size}") int quadSize,
+                                @Value("${utopia.authorisation-token:}") String authorisationToken) {
+        this.tileSize = tileSize;
+        this.quadSize = quadSize;
+        this.authorisationToken = authorisationToken;
     }
 
     public int getTileSize() {
-        final String tileSize = properties.getProperty("tile_size");
-        Assert.assertNotNull(tileSize);
-        return Integer.parseInt(tileSize);
+        return tileSize;
+    }
+
+    public int getQuadSize() {
+        return quadSize;
     }
 
     public String getAuthorisationToken() {
-        final String token = properties.getProperty("authorisation_token");
-        Assert.assertNotNull(token);
-        return token;
+        return authorisationToken;
     }
 }

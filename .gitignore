@@ -1,2 +1,4 @@
 target/
 .DS_Store
+utopia.mv.db
+utopia.trace.db

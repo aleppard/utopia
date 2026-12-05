@@ -1,9 +1,7 @@
--- \i create.sql
-
 -- @todo Add north-east, north-west etc for diagonal movements.
-CREATE TYPE direction_type AS ENUM ('north', 'east', 'south', 'west');
+DO $$ BEGIN CREATE TYPE direction_type AS ENUM ('north', 'east', 'south', 'west'); EXCEPTION WHEN duplicate_object THEN NULL; END $$@@
 
-CREATE TYPE tile_type AS ENUM ('land', 'water');
+DO $$ BEGIN CREATE TYPE tile_type AS ENUM ('land', 'water'); EXCEPTION WHEN duplicate_object THEN NULL; END $$@@
 
 -- Tile connectors specify a connection type between two edges of adjacent
 -- tiles, e.g. a tile with a riverlet on the south edge may only connect to
@@ -11,7 +9,7 @@ CREATE TYPE tile_type AS ENUM ('land', 'water');
 CREATE TABLE IF NOT EXISTS tile_connectors(
        id SERIAL PRIMARY KEY,
        code VARCHAR(32) NOT NULL UNIQUE,
-       description VARCHAR(128));
+       description VARCHAR(128))@@
 
 -- @todo Move images into separate table.
 CREATE TABLE IF NOT EXISTS tiles(
@@ -27,9 +25,9 @@ CREATE TABLE IF NOT EXISTS tiles(
        west_connector_id INTEGER REFERENCES tile_connectors,              
        code VARCHAR(32) NOT NULL UNIQUE,
        image BYTEA,
-       description VARCHAR(128));
+       description VARCHAR(128))@@
 
-CREATE TYPE avatar_type AS ENUM ('user');
+DO $$ BEGIN CREATE TYPE avatar_type AS ENUM ('user'); EXCEPTION WHEN duplicate_object THEN NULL; END $$@@
 
 -- An avatar is a composite image or sprite of a user or a game creature.
 -- @todo Move avatar images into separate table.
@@ -47,7 +45,7 @@ CREATE TABLE IF NOT EXISTS avatars(
        -- E1 E2 E3
        -- N1 N2 N3
        image BYTEA,
-       description VARCHAR(128));
+       description VARCHAR(128))@@
 
 -- @todo Make table names singular?
 -- @todo Change last_x, last_y, last_direction to simply x, y, direction.
@@ -61,9 +59,9 @@ CREATE TABLE IF NOT EXISTS users(
        avatar_name VARCHAR(64) NOT NULL,
        avatar_id INTEGER REFERENCES avatars,
        email VARCHAR(64),
-       CHECK (last_seen_time >= created_time));
+       CHECK (last_seen_time >= created_time))@@
 
-CREATE INDEX IF NOT EXISTS users_email_index ON users(email);
+CREATE INDEX IF NOT EXISTS users_email_index ON users(email)@@
 
 -- @todo Tokens are like passwords. We should store them hashed using
 -- bcrypt or similar.
@@ -71,20 +69,20 @@ CREATE TABLE IF NOT EXISTS tokens(
        id SERIAL PRIMARY KEY,
        created_time TIMESTAMP NOT NULL,
        token VARCHAR(64) NOT NULL,
-       user_id INTEGER REFERENCES users);
+       user_id INTEGER REFERENCES users)@@
 
-CREATE INDEX IF NOT EXISTS tokens_token_index ON tokens(token);
+CREATE INDEX IF NOT EXISTS tokens_token_index ON tokens(token)@@
 
 CREATE TABLE IF NOT EXISTS items(
        id SERIAL PRIMARY KEY,
        item_name VARCHAR(32) NOT NULL UNIQUE,
-       description VARCHAR(256));
+       description VARCHAR(256))@@
 
 CREATE TABLE IF NOT EXISTS inventory(
        id SERIAL PRIMARY KEY,
        item_id INTEGER REFERENCES items NOT NULL,
        user_id INTEGER REFERENCES users NOT NULL,
-       item_count INTEGER NOT NULL);
+       item_count INTEGER NOT NULL)@@
 
 CREATE TABLE IF NOT EXISTS game_map(
        x INTEGER NOT NULL,
@@ -94,7 +92,7 @@ CREATE TABLE IF NOT EXISTS game_map(
        overlay_tile1_id INTEGER REFERENCES tiles,
        overlay_tile2_id INTEGER REFERENCES tiles,
        overlay_tile3_id INTEGER REFERENCES tiles,
-       is_traverseable BOOLEAN NOT NULL);
+       is_traverseable BOOLEAN NOT NULL)@@
 
 CREATE TABLE IF NOT EXISTS traversals(
        x INTEGER NOT NULL,
@@ -102,4 +100,4 @@ CREATE TABLE IF NOT EXISTS traversals(
        user_id INTEGER NOT NULL REFERENCES users,       
        PRIMARY KEY (x, y, user_id),
        has_seen BOOLEAN NOT NULL,
-       has_visited BOOLEAN NOT NULL);
+       has_visited BOOLEAN NOT NULL)@@

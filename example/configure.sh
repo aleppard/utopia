@@ -1,5 +1,5 @@
 # Script to configure avatars, tiles & the map with example assets.
-# sh -x configure.sh <tomcat url> <utopia authorisation token>
+# sh configure.sh <base URL> <utopia authorisation token>
 curl -X POST -H "Authorization: Bearer $2" $1/api/v0/avatar.json -d @avatars.json
 
 curl -X POST -H "Authorization: Bearer $2" -H "Content-Type: image/png" "$1/api/v0/avatar.png?id=1" --data-binary @assets/avatars.png

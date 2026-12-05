@@ -1,42 +1,33 @@
 package com.utopia;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
-import java.util.logging.Level;
-import java.util.logging.Logger;
-
 import jakarta.annotation.PostConstruct;
-
 import lombok.RequiredArgsConstructor;
-
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Access the game map stored in the database.
- */
+/** Access the game map stored in the database. */
 @RequiredArgsConstructor
 @Service
-public class MapService
-{
-    private static final Logger LOGGER =
-        Logger.getLogger(MapService.class.getName());
-    
-    private int minX = 0;
-    private int minY = 0;
-    private int maxX = 0;
-    private int maxY = 0;
-
-    private final DatabaseService databaseService;
+public class MapService {
+    private final JdbcClient jdbc;
+    private final JdbcTemplate jdbcTemplate;
     private final TileService tileService;
+
+    private int minX;
+    private int minY;
+    private int maxX;
+    private int maxY;
 
     @PostConstruct
     public void load() {
@@ -44,258 +35,92 @@ public class MapService
     }
 
     private void findMinMax() {
-        try (Connection connection = databaseService.getConnection()) {        
-            PreparedStatement preparedStatement =
-                connection.prepareStatement("SELECT MIN(x), MAX(x), MIN(y), MAX(y) FROM game_map");
-            ResultSet resultSet = preparedStatement.executeQuery();
-            
-            resultSet.next();
-            minX = resultSet.getInt(1);
-            maxX = resultSet.getInt(2);
-            minY = resultSet.getInt(3);
-            maxY = resultSet.getInt(4);
-        }
-        catch (SQLException exception) {
-            LOGGER.log(Level.SEVERE,
-                       "SQL State: " + exception.getSQLState(),
-                       exception);
-            // @todo
-        }
+        jdbc.sql("SELECT MIN(x), MAX(x), MIN(y), MAX(y) FROM game_map")
+            .query((rs, rowNum) -> {
+                minX = rs.getInt(1);
+                maxX = rs.getInt(2);
+                minY = rs.getInt(3);
+                maxY = rs.getInt(4);
+                return 0;
+            }).single();
     }
 
-    public int getStartX() {
-        return minX;
-    }
+    public int getStartX() { return minX; }
+    public int getStartY() { return minY; }
+    public int getWidth() { return maxX - minX + 1; }
+    public int getHeight() { return maxY - minY + 1; }
+    public Region getBounds() { return new Region(minX, minY, getWidth(), getHeight()); }
 
-    public int getStartY() {
-        return minY;
-    }
-    
-    public int getWidth() {
-        // Adding one as the min and max are both inclusive.
-        return (maxX - minX + 1);
-    }
-
-    public int getHeight() {
-        // See getWidth().
-        return (maxY - minY + 1);
-    }
-
-    public Region getBounds() {
-        return new Region(getStartX(), getStartY(), getWidth(), getHeight());
-    }
-    
     public Map getMap() {
-        try (Connection connection = databaseService.getConnection()) {        
-            Map map = new Map(minX,
-                              minY,
-                              getWidth(),
-                              getHeight());
-            PreparedStatement preparedStatement =
-                connection.prepareStatement("SELECT * FROM game_map ORDER BY y, x");
-            ResultSet resultSet = preparedStatement.executeQuery();
-
-            while (resultSet.next()) {
-                int x = resultSet.getInt("x");
-                int y = resultSet.getInt("y");
-
-                List<Long> tileIds = new ArrayList();
-                tileIds.add(resultSet.getLong("base_tile_id"));
-
-                {
-                    long overlayTile1Id = resultSet.getLong("overlay_tile1_id");
-                    if (!resultSet.wasNull()) tileIds.add(overlayTile1Id);
-                }
-
-                {
-                    long overlayTile2Id = resultSet.getLong("overlay_tile2_id");
-                    if (!resultSet.wasNull()) tileIds.add(overlayTile2Id);
-                }
-
-                {
-                    long overlayTile3Id = resultSet.getLong("overlay_tile3_id");
-                    if (!resultSet.wasNull()) tileIds.add(overlayTile3Id);
-                }
-
-                // @todo Check the x, y is within bounds. If not call findMinMax()
-                // again.
-                map.tiles[y - minY][x - minX] = tileIds;
-
-                final boolean isTraverseable =
-                    resultSet.getBoolean("is_traverseable");
-                if (isTraverseable) {
-                    map.isTraverseable[y - minY][x - minX] = 1;
-                }
-            }
-            
-            return map;
-        }
-        catch (SQLException exception) {
-            LOGGER.log(Level.SEVERE,
-                       "SQL State: " + exception.getSQLState(),
-                       exception);
-            // @todo
-            return null;
-        }
+        Map map = new Map(minX, minY, getWidth(), getHeight());
+        jdbcTemplate.query("SELECT * FROM game_map ORDER BY y, x", (RowCallbackHandler) rs -> addCell(map, rs));
+        return map;
     }
 
-    // @todo Pass Region.
     public Map getMap(int startX, int startY, int width, int height) {
-        try (Connection connection = databaseService.getConnection()) {
-            // @todo Roll this protection out everywhere and move to
-            // the Region class.
-            startX = Math.max(startX, minY);
-            startY = Math.max(startY, minY);
-            width = Math.min(width, maxX - startX + 1);
-            height = Math.min(height, maxY - startY + 1);
-            
-            Map map = new Map(startX,
-                              startY,
-                              width,
-                              height);
-            PreparedStatement preparedStatement =
-                connection.prepareStatement("SELECT * FROM game_map WHERE x >= ? AND y >= ? AND x < ? AND y < ?  ORDER BY y, x ");
-            preparedStatement.setInt(1, startX);
-            preparedStatement.setInt(2, startY);
-            preparedStatement.setInt(3, startX + width);
-            preparedStatement.setInt(4, startY + height);
-            
-            ResultSet resultSet = preparedStatement.executeQuery();
-
-            // @todo Refactor
-            while (resultSet.next()) {
-                final int x = resultSet.getInt("x");
-                final int y = resultSet.getInt("y");
-
-                // Check returned result is within the bounds we requested.
-                Assert.assertTrue(x >= startX);
-                Assert.assertTrue(x < startX + width);
-                Assert.assertTrue(y >= startY);
-                Assert.assertTrue(y < startY + height);                
-                
-                List<Long> tileIds = new ArrayList();
-                tileIds.add(resultSet.getLong("base_tile_id"));
-
-                {
-                    long overlayTile1Id = resultSet.getLong("overlay_tile1_id");
-                    if (!resultSet.wasNull()) tileIds.add(overlayTile1Id);
-                }
-
-                {
-                    long overlayTile2Id = resultSet.getLong("overlay_tile2_id");
-                    if (!resultSet.wasNull()) tileIds.add(overlayTile2Id);
-                }
-
-                {
-                    long overlayTile3Id = resultSet.getLong("overlay_tile3_id");
-                    if (!resultSet.wasNull()) tileIds.add(overlayTile3Id);
-                }
-
-                map.tiles[y - startY][x - startX] = tileIds;
-
-                final boolean isTraverseable =
-                    resultSet.getBoolean("is_traverseable");
-                if (isTraverseable) {
-                    map.isTraverseable[y - startY][x - startX] = 1;
-                }
-            }
-            
-            return map;
-        }
-        catch (SQLException exception) {
-            LOGGER.log(Level.SEVERE,
-                       "SQL State: " + exception.getSQLState(),
-                       exception);
-            // @todo
-            return null;
-        }
+        startX = Math.max(startX, minX);
+        startY = Math.max(startY, minY);
+        width = Math.min(width, maxX - startX + 1);
+        height = Math.min(height, maxY - startY + 1);
+        Map map = new Map(startX, startY, width, height);
+        jdbcTemplate.query("SELECT * FROM game_map WHERE x >= ? AND y >= ? AND x < ? AND y < ? ORDER BY y, x",
+            (RowCallbackHandler) rs -> addCell(map, rs), startX, startY, startX + width, startY + height);
+        return map;
     }
 
-    private static boolean isTraverseable
-        (final HashMap<Long, Boolean> traverseability,
-         final List<Long> tileIds) {
-        for (final Long tileId : tileIds) {
-            if (!traverseability.get(tileId)) return false;
+    private static void addCell(Map map, ResultSet rs) throws SQLException {
+        int x = rs.getInt("x") - map.startX;
+        int y = rs.getInt("y") - map.startY;
+        List<Long> ids = new ArrayList<>();
+        ids.add(rs.getLong("base_tile_id"));
+        for (String column : new String[]{"overlay_tile1_id", "overlay_tile2_id", "overlay_tile3_id"}) {
+            long id = rs.getLong(column);
+            if (!rs.wasNull()) ids.add(id);
         }
-            
-        return true;
+        map.tiles[y][x] = ids;
+        if (rs.getBoolean("is_traverseable")) map.isTraverseable[y][x] = 1;
     }
-    
+
+    @Transactional
     public void setMap(InputMap map) {
-        HashMap<Long, Boolean> traverseability =
-            tileService.getTraverseability();
-        HashMap<String, Long> tileCodeToIdMap =
-            tileService.getCodeToIdMap();
-        
-        try (Connection connection = databaseService.getConnection()) {        
-            PreparedStatement preparedStatement = connection.prepareStatement("INSERT INTO game_map (x, y, base_tile_id, overlay_tile1_id, overlay_tile2_id, overlay_tile3_id, is_traverseable) VALUES (?, ?, ?, ?, ?, ?, ?)");           
-            for (int i = 0; i < map.height; i++) {
-                int y = map.startY + i;
-                
-                for (int j = 0; j < map.width; j++) {
-                    int x = map.startX + j;
+        HashMap<Long, Boolean> traverseability = tileService.getTraverseability();
+        HashMap<String, Long> codes = tileService.getCodeToIdMap();
+        jdbcTemplate.batchUpdate(
+            "INSERT INTO game_map (x, y, base_tile_id, overlay_tile1_id, overlay_tile2_id, overlay_tile3_id, is_traverseable) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            new BatchPreparedStatementSetter() {
+                @Override
+                public int getBatchSize() { return map.width * map.height; }
 
-                    preparedStatement.setInt(1, x);
-                    preparedStatement.setInt(2, y);
-
-                    final List<String> tileStrings = map.tiles[i][j];
-                    final List<Long> tileIds = tileStringsToIds(tileCodeToIdMap, tileStrings);
-                    
-                    preparedStatement.setLong(3, tileIds.get(0));
-                    if (tileIds.size() > 1) {
-                        preparedStatement.setLong(4, tileIds.get(1));
+                @Override
+                public void setValues(java.sql.PreparedStatement ps, int index) throws SQLException {
+                    int row = index / map.width;
+                    int column = index % map.width;
+                    List<Long> ids = tileStringsToIds(codes, map.tiles[row][column]);
+                    ps.setInt(1, map.startX + column);
+                    ps.setInt(2, map.startY + row);
+                    ps.setLong(3, ids.get(0));
+                    for (int overlay = 1; overlay <= 3; overlay++) {
+                        if (ids.size() > overlay) ps.setLong(3 + overlay, ids.get(overlay));
+                        else ps.setNull(3 + overlay, Types.INTEGER);
                     }
-                    else {
-                        preparedStatement.setNull(4, Types.INTEGER);
-                    }
-
-                    if (tileIds.size() > 2) {
-                        preparedStatement.setLong(5, tileIds.get(2));
-                    }
-                    else {
-                        preparedStatement.setNull(5, Types.INTEGER);
-                    }
-
-                    if (tileIds.size() > 3) {
-                        preparedStatement.setLong(6, tileIds.get(3));
-                    }
-                    else {
-                        preparedStatement.setNull(6, Types.INTEGER);
-                    }                    
-
-                    preparedStatement.setBoolean
-                        (7, isTraverseable(traverseability, tileIds));
-                    preparedStatement.addBatch();
+                    ps.setBoolean(7, ids.stream().allMatch(id -> Boolean.TRUE.equals(traverseability.get(id))));
                 }
-            }
-
-            preparedStatement.executeBatch();
-        }
-        catch (SQLException exception) {
-            LOGGER.log(Level.SEVERE,
-                       "SQL State: " + exception.getSQLState(),
-                       exception);
-            // MYTODO  - throws
-        }
+            });
+        findMinMax();
     }
-    
-    private List<Long> tileStringsToIds(final HashMap<String, Long> tileCodeToIdMap,
-                                        final List<String> tileStrings) {
-        List<Long> tileIds = new ArrayList<>();
 
-        for (final String tileString : tileStrings) {
+    private static List<Long> tileStringsToIds(HashMap<String, Long> codes, List<String> tileStrings) {
+        List<Long> ids = new ArrayList<>();
+        for (String tileString : tileStrings) {
             try {
-                final Long tileId = Long.parseLong(tileString);
-                tileIds.add(tileId);
-            }
-            catch (NumberFormatException exception) {
-                final Long tileId = tileCodeToIdMap.get(tileString);
-                Assert.assertNotNull("Unknown tile code " + tileString + ".",
-                                     tileId);
-                tileIds.add(tileId);
+                ids.add(Long.parseLong(tileString));
+            } catch (NumberFormatException exception) {
+                Long id = codes.get(tileString);
+                Assert.assertNotNull("Unknown tile code " + tileString + ".", id);
+                ids.add(id);
             }
         }
-
-        return tileIds;
+        return ids;
     }
 }

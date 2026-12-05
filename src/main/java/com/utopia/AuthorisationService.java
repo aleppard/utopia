@@ -28,17 +28,18 @@ public class AuthorisationService
     private final ConfigurationService configurationService;
 
     private void checkBearerToken(final String bearerToken) {
-        if (!bearerToken.equals(configurationService.getAuthorisationToken())) {
+        String configuredToken = configurationService.getAuthorisationToken();
+        if (configuredToken.isBlank() || !bearerToken.equals(configuredToken)) {
             throw new UnauthorisedException();
         }
     }
 
     /**
      * Check that the request is authorised. Currently to authorise
-     * a request the caller should just pass the utopia.authentication_token
+     * a request the caller passes UTOPIA_AUTHORISATION_TOKEN
      * as the bearer value in the Authorization header, i.e.
      *
-     * Authorization: BEARER <utopia.authorisation_token>
+     * Authorization: Bearer <configured token>
      */
     public void checkAuthorised(HttpServletRequest request) {
         final String authorisationHeader = request.getHeader("Authorization");

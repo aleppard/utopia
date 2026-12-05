@@ -1,6 +1,33 @@
 spring:
   profiles:
-    active: @spring.profiles.active@
+    active: ${UTOPIA_DATABASE:h2}
+  datasource:
+    url: jdbc:h2:file:./utopia;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+    username: utopia
+    password:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:database/h2-schema.sql
 
 server:
   port: 3030
+
+utopia:
+  tile-size: 32
+  quad-size: 10
+  authorisation-token: ${UTOPIA_AUTHORISATION_TOKEN:}
+---
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: jdbc:postgresql://${UTOPIA_DATABASE_HOST:localhost}:${UTOPIA_DATABASE_PORT:5432}/${UTOPIA_DATABASE_NAME:utopia}
+    username: ${UTOPIA_DATABASE_USER:utopia}
+    password: ${UTOPIA_DATABASE_PASSWORD:}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:database/postgres-schema.sql
+      separator: "@@"
