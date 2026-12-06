@@ -1,4 +1,4 @@
-# Utopia 2D web tile engine
+# Utopia 2D web tile engine and map maker
 
 Utopia is a 2D tile engine for the web that can be used as a platform for web game development or AI exploration. Utopia is written in Javascript for the front-end, and in Java+SpringBoot for the back-end. Utopia's philosophy is:
 
@@ -6,6 +6,8 @@ Utopia is a 2D tile engine for the web that can be used as a platform for web ga
 2. To leverage AI to create an extremely immersive and flexible game experience.
 
 ![Screenshot!](/screenshot.png)
+
+Utopia includes a [map maker tool](map_maker/README.md).
 
 ## Features
 
