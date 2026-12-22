@@ -16,7 +16,7 @@ Build from this directory:
 
 Run the following for all options and defaults:
 
-    java -jar target/map_maker.jar --help 
+    java -jar target/map_maker.jar --help
 
 ## Create a Map
 
@@ -25,14 +25,14 @@ Run the following for all options and defaults:
 This writes two files:
 
 1. `map.json`
-2. `map.png` 
+2. `map.png`
 
 A height map and a PNG preview.
 
 Use `--seed` to reproduce a map. If not provided a random seed will be
 chosen.
 
-Run `java -jar target/map_maker.jar create --help` for available 
+Run `java -jar target/map_maker.jar create --help` for available
 options.
 
 ## Simulate Erosion
@@ -52,7 +52,7 @@ The first is a height map, the second a binary matrix which indicate
 `1` for land and `0` for water as rivers are not defined by their
 height as  rivers may flow from higher terrain to lower; the third a PNG preview.
 
-Run `java -jar target/map_maker.jar erosion --help` for available 
+Run `java -jar target/map_maker.jar erosion --help` for available
 options.
 
 ## Add Roads and Paths
@@ -67,20 +67,171 @@ Using the height and water JSON files from the erosion command above:
 This writes two files:
 
   `road_map_roads.json`
-  `road_map.png`. 
+  `road_map.png`
 
 The first file is matrix of the road locations:
 
   `0` no road
   `1` primary road,
   `2` secondary road
-  `3` tertiary paths 
-  
+  `3` tertiary paths
+
 Wider or more important roads keep their value where routes
 overlap. The preview uses the input height map and water maps for terrain, draws
 roads in brown, and shows primary, secondary, and tertiary nodes as same-colour
 circles of radius 5, 3, and 1 tiles respectively. Roads drawn across
 water will become bridges.
 
-Run `java -jar target/map_maker.jar paths --help` for available 
+Run `java -jar target/map_maker.jar paths --help` for available
+options.
+
+## Tessellate
+
+To map the generated map data to tiles we first need to define our
+tile data.
+
+### Tile data
+
+Input tile data should be specified in two files:
+
+1. `tiles.png`
+2. `tiles.json`
+
+The `tiles.png` file contains the tiles written in a grid.
+
+The `tiles.json` describtes the tiles in the PNG file. The
+`tiles.json` consists of an array of tile objects, e.g.
+
+```
+[
+  {
+    x: 0,
+    y: 0,
+    terrain: "grass",
+    shape: "solid",
+    connectors: "grass"
+  },
+  {
+    x: 1,
+    y: 0,
+    terrain: ["grass", "road"],
+    shape: "vertical",
+    connectors: ["grass|road", "road", "grass|road", "grass"]
+  }, ...
+]
+```
+
+Where each tile has:
+
+* An `x`, `y` coordinate mapping the tile in the PNG file
+* One or more terrain types defined below.
+* A shape define below.
+* One or four connectors that define which tiles can connect to which
+  other. These are the connectors for the north, east, south & west
+  edges respectively. Only tiles with matching connector strings can
+  connect on that edge. The string values themselves are arbitrary and
+  user-defined.
+
+@todo An additional field could be available rotations to reduce the
+number of tiles.
+
+#### Terrains
+
+The following terrain types are currently supported: `grass`, `road`, `water`.
+
+#### Shape Types
+
+The following shape types are currently supported:
+
+##### Solid
+
+`shape: solid`
+
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+
+##### Horizontal
+
+`shape: horizontal`
+
+When specifying the two terrains specify the terrain at the top first.
+
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+    ⢕⢕⢕⢕
+    ⢕⢕⢕⢕
+
+##### Vertical
+
+`shape: vertical`
+
+When specifying the terrains specify the terrain on the left first.
+
+    ⣿⣿⢕⢕
+    ⣿⣿⢕⢕
+    ⣿⣿⢕⢕
+    ⣿⣿⢕⢕
+
+##### Small Corners
+
+`shape: top-left-small-corner`
+
+When specifying the terrains specify the majority terrain first
+(i.e. the terrain that is having a bite taken out of it).
+
+    ⠀⢀⣿⣿
+    ⣤⣾⣿⣿
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+
+`shape: top-right-small-corner`
+`shape: bottom-left-small-corner`
+`shape: bottom-right-small-corner`
+`shape: bottom-left-and-top-right-small-corner`
+`shape: top-left-and-bottom-right-small-corner`
+
+##### Big Corners
+
+When specifying the terrains specify the terrain that is having the
+bite taken out of it first.
+
+`shape: bottom-right-big-corner`
+
+    ⣿⣿⣿⣿
+    ⣿⣿⠟⠉
+    ⣿⠏⠀⠀
+    ⣿⠀⠀⠀
+
+`shape: bottom-right-big-corner`
+`shape: top-left-big-corner`
+`shape: top-right-big-corner`
+
+### Running tessellation
+
+You can run tessellation by running the following command:
+
+Using the height map, road & water JSON files from the commands above,
+along with the two other files specified above.
+
+    java -jar target/map_maker.jar tessellate \
+        --height-map eroded_map.json \
+        --water-map eroded_map_water.json \
+        --road-map road_map_roads.json \
+        --tile-image ../src/main/resources/assets/tiles.png \
+        --tile-metadata ../src/main/resources/assets/tiles.json \
+        --output tiled_map
+
+This writes two files:
+
+   `tiled_map.json`
+   `tiled_map.png`
+
+The first file is a matrix of the tiles in the tessellated map. Each
+tile is specified by its location `[x, y]` in the tile image.
+
+The second file is an image of the entire map written as a PNG.
+
+Run `java -jar target/map_maker.jar tessellate --help` for available
 options.
