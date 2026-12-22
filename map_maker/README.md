@@ -1,8 +1,10 @@
 # Map Maker
 
-A standalone tool that generates a 2D height map using seeded fractal
-noise. This map can then be used as a basis for a basic initial world
-map using  future tooling.
+A standalone tool that can generate a tiled map by first simulating
+geography using fractal noise, running erosion simulation to add
+rivers, and then adding roads to connect future places of interest,
+and finally tessellating the output using a given set of tile
+assets. This map can then be used as a basis for future customisation.
 
 Here is an example map:
 
