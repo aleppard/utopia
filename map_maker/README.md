@@ -107,15 +107,13 @@ The `tiles.json` describtes the tiles in the PNG file. The
 ```
 [
   {
-    x: 0,
-    y: 0,
+    index: 0,
     terrain: "grass",
     shape: "solid",
     connectors: "grass"
   },
   {
-    x: 1,
-    y: 0,
+    index: 4,
     terrain: ["grass", "road"],
     shape: "vertical",
     connectors: ["grass|road", "road", "grass|road", "grass"]
@@ -125,7 +123,9 @@ The `tiles.json` describtes the tiles in the PNG file. The
 
 Where each tile has:
 
-* An `x`, `y` coordinate mapping the tile in the PNG file
+* An `index` mapping the tile in the PNG file. Indices start at `0` in
+  the top-left, increase from left to right, then continue on the next row.
+  For a sheet with 6 columns, index `6` is the first tile of the second row.
 * One or more terrain types defined below.
 * A shape define below.
 * One or four connectors that define which tiles can connect to which
@@ -230,8 +230,9 @@ This writes two files:
    `tiled_map.json`
    `tiled_map.png`
 
-The first file is a matrix of the tiles in the tessellated map. Each
-tile is specified by its location `[x, y]` in the tile image.
+The first file is a matrix of tile indices into the tile image. A `-1`
+indicates a missing tile and is rendered transparent in the PNG. Missing
+tiles are listed in `<output>_missing_tiles.log`.
 
 The second file is an image of the entire map written as a PNG.
 

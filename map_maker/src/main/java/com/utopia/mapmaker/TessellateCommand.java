@@ -16,8 +16,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ThreadLocalRandom;
@@ -86,12 +88,11 @@ final class TessellateCommand implements Callable<Integer> {
         if (water.length != height.height() || roads.length != height.height()
             || water[0].length != height.width() || roads[0].length != height.width())
             invalid("Height, water and road maps must have the same dimensions");
-        int maxX = tiles.stream().mapToInt(t -> t.x).max().orElseThrow();
-        int maxY = tiles.stream().mapToInt(t -> t.y).max().orElseThrow();
-        int size = tileSize == null ? inferSize(sheet, maxX, maxY) : tileSize;
+        int maxIndex = tiles.stream().mapToInt(t -> t.index).max().orElseThrow();
+        int size = tileSize == null ? inferSize(sheet, maxIndex) : tileSize;
         if (sheet.getWidth() % size != 0 || sheet.getHeight() % size != 0
-            || maxX >= sheet.getWidth() / size || maxY >= sheet.getHeight() / size)
-            invalid("Tile coordinates do not fit the tile image at size " + size);
+            || maxIndex >= (long) (sheet.getWidth() / size) * (sheet.getHeight() / size))
+            invalid("Tile indices do not fit the tile image at size " + size);
         long wLong = (long) height.width() * tilesPerPixel;
         long hLong = (long) height.height() * tilesPerPixel;
         if (wLong * hLong > 16_000_000L || wLong > Integer.MAX_VALUE || hLong > Integer.MAX_VALUE)
@@ -148,12 +149,14 @@ final class TessellateCommand implements Callable<Integer> {
         return CommandLine.ExitCode.OK;
     }
 
-    private int inferSize(BufferedImage sheet, int maxX, int maxY) {
-        int sx = sheet.getWidth() / (maxX + 1), sy = sheet.getHeight() / (maxY + 1);
-        if (sx < 1 || sx != sy || sx * (maxX + 1) != sheet.getWidth()
-            || sy * (maxY + 1) != sheet.getHeight())
-            invalid("Cannot infer tile size from image and metadata; supply --tile-size");
-        return sx;
+    private int inferSize(BufferedImage sheet, int maxIndex) {
+        int width = sheet.getWidth(), height = sheet.getHeight();
+        for (int size = Math.min(width, height); size >= 1; size--)
+            if (width % size == 0 && height % size == 0
+                && (long) (width / size) * (height / size) > maxIndex)
+                return size;
+        invalid("Cannot infer tile size from image and metadata; supply --tile-size");
+        return 0;
     }
 
     private static int sample(int[] source, int w, int h, int x, int y, int scale) {
@@ -234,11 +237,7 @@ final class TessellateCommand implements Callable<Integer> {
                 for (int x = 0; x < w; x++) {
                     if (x > 0) out.write(", ");
                     int tileIndex = chosen[y * w + x];
-                    if (tileIndex < 0) out.write("[-1, -1]");
-                    else {
-                        Tile t = tiles.get(tileIndex);
-                        out.write("[" + t.x + ", " + t.y + "]");
-                    }
+                    out.write(tileIndex < 0 ? "-1" : Integer.toString(tiles.get(tileIndex).index));
                 }
                 out.write(y + 1 == h ? "]\n" : "],\n");
             }
@@ -249,12 +248,14 @@ final class TessellateCommand implements Callable<Integer> {
     private static void writePng(Path path, BufferedImage sheet, List<Tile> tiles,
                                  int[] chosen, int w, int h, int size) throws IOException {
         byte[][][] spriteRows = new byte[tiles.size()][size][];
+        int sheetColumns = sheet.getWidth() / size;
         for (int t = 0; t < tiles.size(); t++) {
             Tile tile = tiles.get(t);
+            int tileX = tile.index % sheetColumns, tileY = tile.index / sheetColumns;
             for (int sy = 0; sy < size; sy++) {
                 byte[] row = new byte[size * 4];
                 for (int sx = 0; sx < size; sx++) {
-                    int argb = sheet.getRGB(tile.x * size + sx, tile.y * size + sy);
+                    int argb = sheet.getRGB(tileX * size + sx, tileY * size + sy);
                     int offset = sx * 4;
                     row[offset] = (byte) (argb >>> 16);
                     row[offset + 1] = (byte) (argb >>> 8);
@@ -367,47 +368,49 @@ final class TessellateCommand implements Callable<Integer> {
         return rows.toArray(new int[0][]);
     }
 
-    private record Tile(int x, int y, int[] corners, String[] connectors) {}
+    private record Tile(int index, int[] corners, String[] connectors) {}
 
     private static List<Tile> readTiles(Path path) throws IOException {
         List<Tile> tiles = new ArrayList<>();
+        Set<Integer> usedIndices = new HashSet<>();
         try (JsonParser parser = JSON.createParser(path.toFile())) {
             if (parser.nextToken() != JsonToken.START_ARRAY) throw new IOException("Invalid tile metadata: expected array");
             while (parser.nextToken() != JsonToken.END_ARRAY) {
                 if (parser.currentToken() != JsonToken.START_OBJECT) throw new IOException("Invalid tile metadata: expected object");
-                Integer x = null, y = null; String shape = null; List<String> terrain = null, connectors = null;
+                Integer index = null; String shape = null; List<String> terrain = null, connectors = null;
                 while (parser.nextToken() != JsonToken.END_OBJECT) {
                     if (parser.currentToken() != JsonToken.FIELD_NAME) throw new IOException("Invalid tile metadata: expected field");
                     String field = parser.currentName();
                     parser.nextToken();
                     switch (field) {
-                        case "x" -> x = readCoordinate(parser);
-                        case "y" -> y = readCoordinate(parser);
+                        case "index" -> index = readIndex(parser);
                         case "shape" -> shape = readString(parser);
                         case "terrain" -> terrain = readStrings(parser);
                         case "connectors" -> connectors = readStrings(parser);
                         default -> throw new IOException("Invalid tile metadata: unknown field " + field);
                     }
                 }
-                if (x == null || y == null || shape == null || terrain == null || connectors == null)
-                    throw new IOException("Invalid tile metadata: x, y, terrain, shape and connectors are required");
+                if (index == null || shape == null || terrain == null || connectors == null)
+                    throw new IOException("Invalid tile metadata: index, terrain, shape and connectors are required");
+                if (!usedIndices.add(index))
+                    throw new IOException("Invalid tile metadata: duplicate index " + index);
                 int[] corners = shapeCorners(shape, terrain);
                 if (connectors.size() != 1 && connectors.size() != 4)
-                    throw new IOException("Invalid tile metadata at (" + x + ", " + y + "): expected one or four connectors");
+                    throw new IOException("Invalid tile metadata at index " + index + ": expected one or four connectors");
                 String[] edges = connectors.size() == 1
                     ? new String[] {connectors.get(0), connectors.get(0), connectors.get(0), connectors.get(0)}
                     : connectors.toArray(new String[0]);
                 for (String edge : edges) if (edge.isBlank()) throw new IOException("Invalid tile metadata: blank connector");
-                tiles.add(new Tile(x, y, corners, edges));
+                tiles.add(new Tile(index, corners, edges));
             }
             if (tiles.isEmpty() || parser.nextToken() != null) throw new IOException("Invalid tile metadata: expected nonempty array only");
         }
         return tiles;
     }
 
-    private static Integer readCoordinate(JsonParser p) throws IOException {
+    private static Integer readIndex(JsonParser p) throws IOException {
         if (p.currentToken() != JsonToken.VALUE_NUMBER_INT || p.getIntValue() < 0)
-            throw new IOException("Invalid tile metadata: coordinates must be nonnegative integers");
+            throw new IOException("Invalid tile metadata: index must be a nonnegative integer");
         return p.getIntValue();
     }
 
