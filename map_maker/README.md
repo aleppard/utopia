@@ -71,18 +71,22 @@ This writes two files:
   `road_map_roads.json`
   `road_map.png`
 
-The first file is matrix of the road locations:
+The first file is an array of road segments. Each segment has a type and an
+ordered list of `[x, y]` points joined by straight lines:
 
-  `0` no road
-  `1` primary road,
-  `2` secondary road
-  `3` tertiary paths
+    [
+      {"type": "primary", "points": [[10, 20], [11, 20], [12, 21]]},
+      {"type": "secondary", "points": [[11, 20], [11, 19]]}
+    ]
 
-Wider or more important roads keep their value where routes
-overlap. The preview uses the input height map and water maps for terrain, draws
+Types are `primary`, `secondary`, and `tertiary`. Segments may join another
+segment at its start, end, or any point along it. All roads currently have the
+same one-tile width; primary takes priority where segments overlap. Straight
+stretches are stored by their endpoints. The preview
+uses the input height map and water maps for terrain, draws
 roads in brown, and shows primary, secondary, and tertiary nodes as same-colour
 circles of radius 5, 3, and 1 tiles respectively. Roads drawn across
-water will become bridges.
+water are shown in this preview; tessellation currently stops roads at water.
 
 Run `java -jar target/map_maker.jar paths --help` for available
 options.
@@ -298,7 +302,7 @@ bite taken out of it first.
 
 You can run tessellation by running the following command:
 
-Using the height map, road & water JSON files from the commands above,
+Using the height map, vector road segments & water JSON files from the commands above,
 along with the two other files specified above.
 
     java -jar target/map_maker.jar tessellate \

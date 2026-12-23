@@ -43,15 +43,6 @@ final class PathsCommand implements Callable<Integer> {
     @Option(names = {"--tertiary-near-water-probability", "--tertiary-near-water"}, defaultValue = "0.1", description = "Tertiary probability of placement next to water (default: ${DEFAULT-VALUE}).")
     double tertiaryNearWater;
 
-    @Option(names = "--primary-road-width", defaultValue = "2", description = "Primary road width in tiles (default: ${DEFAULT-VALUE}).")
-    int primaryWidth;
-
-    @Option(names = "--secondary-road-width", defaultValue = "1", description = "Secondary road width in tiles (default: ${DEFAULT-VALUE}).")
-    int secondaryWidth;
-
-    @Option(names = "--tertiary-road-width", defaultValue = "1", description = "Tertiary road width in tiles (default: ${DEFAULT-VALUE}).")
-    int tertiaryWidth;
-
     @Option(names = "--min-spacing", description = "Minimum straight-line spacing in tiles (default: 3%% of shorter map dimension, at least 3; 0 disables).")
     Integer minSpacing;
 
@@ -67,7 +58,6 @@ final class PathsCommand implements Callable<Integer> {
     @Override
     public Integer call() throws IOException {
         int[] counts = {primaryCount, secondaryCount, tertiaryCount};
-        int[] widths = {primaryWidth, secondaryWidth, tertiaryWidth};
         double[] probabilities = {primaryNearWater, secondaryNearWater, tertiaryNearWater};
         for (int count : counts) if (count < 0) invalid("Node counts must be zero or greater");
         if (primaryCount == 0 && secondaryCount == 0 && tertiaryCount == 0)
@@ -76,7 +66,6 @@ final class PathsCommand implements Callable<Integer> {
             invalid("Secondary nodes require at least two primary nodes");
         if (tertiaryCount > 0 && primaryCount < 2)
             invalid("Tertiary nodes require an existing road network (at least two primary nodes)");
-        for (int width : widths) if (width < 1 || width > 31) invalid("Road widths must be between 1 and 31");
         for (double probability : probabilities)
             if (!Double.isFinite(probability) || probability < 0 || probability > 1)
                 invalid("Near-water probabilities must be between 0 and 1");
@@ -115,14 +104,14 @@ final class PathsCommand implements Callable<Integer> {
         long effectiveSeed = seed == null ? ThreadLocalRandom.current().nextLong() : seed;
         RoadNetworkGenerator.Result result;
         try {
-            result = new RoadNetworkGenerator(heights, water, counts, probabilities, widths,
+            result = new RoadNetworkGenerator(heights, water, counts, probabilities,
                                               spacing, minPathDistanceFromWater, effectiveSeed).generate();
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw new CommandLine.ParameterException(spec.commandLine(), e.getMessage());
         }
         Path parent = roadJson.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
-        RoadNetworkIO.writeRoads(roadJson, heights.width(), heights.height(), result.roads());
+        RoadNetworkIO.writeRoads(roadJson, heights.width(), result.segments());
         RoadNetworkIO.writePreview(png, heights, water, result.roads(), result.nodes(), seaLevel);
         spec.commandLine().getOut().printf("Seed: %d%nRoads JSON: %s%nPNG: %s%n",
                                            effectiveSeed, roadJson, png);

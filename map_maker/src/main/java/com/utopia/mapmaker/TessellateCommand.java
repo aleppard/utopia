@@ -72,22 +72,24 @@ final class TessellateCommand implements Callable<Integer> {
                 invalid("Output must not overwrite an input file");
         }
         HeightMapIO.Map height;
-        int[][] water, roads;
+        int[][] water;
+        byte[] roads;
         List<Tile> tiles;
         BufferedImage sheet;
         try {
             height = HeightMapIO.read(heightMap);
             water = readIntegerMap(waterMap, 1);
-            roads = readIntegerMap(roadMap, 3);
+            roads = RoadNetworkIO.rasterize(
+                RoadNetworkIO.readRoads(roadMap, height.width(), height.height()),
+                height.width(), height.height());
             tiles = readTiles(tileMetadata);
             sheet = ImageIO.read(tileImage.toFile());
             if (sheet == null) throw new IOException("Tile image is not a readable PNG: " + tileImage);
         } catch (IOException e) {
             throw new CommandLine.ParameterException(spec.commandLine(), e.getMessage());
         }
-        if (water.length != height.height() || roads.length != height.height()
-            || water[0].length != height.width() || roads[0].length != height.width())
-            invalid("Height, water and road maps must have the same dimensions");
+        if (water.length != height.height() || water[0].length != height.width())
+            invalid("Height and water maps must have the same dimensions");
         int maxIndex = tiles.stream().mapToInt(t -> t.index).max().orElseThrow();
         int size = tileSize == null ? inferSize(sheet, maxIndex) : tileSize;
         if (sheet.getWidth() % size != 0 || sheet.getHeight() % size != 0
@@ -105,7 +107,7 @@ final class TessellateCommand implements Callable<Integer> {
         for (int y = 0; y < height.height(); y++) for (int x = 0; x < height.width(); x++) {
             int i = y * height.width() + x;
             source[i] = water[y][x] == 0 || height.heights()[i] <= seaLevel ? 2
-                : roads[y][x] > 0 ? 1 : 0;
+                : roads[i] > 0 ? 1 : 0;
         }
         // There are no bridge or road-to-water tiles yet. End roads before the
         // shoreline so a grass tile can separate the two terrains.
@@ -142,7 +144,8 @@ final class TessellateCommand implements Callable<Integer> {
             if (lower < 0) continue;
             int fill = touchesWater(source, sourceWidth, sourceHeight, lower)
                 && !touchesWater(source, sourceWidth, sourceHeight, upper) ? upper : lower;
-            if (!touchesWater(source, sourceWidth, sourceHeight, fill)) roadFill[fill] = true;
+            if (!touchesWater(source, sourceWidth, sourceHeight, fill)
+                && !isThreeWayRoadGap(source, sourceWidth, sourceHeight, fill)) roadFill[fill] = true;
         }
         for (int i = 0; i < source.length; i++) if (roadFill[i]) source[i] = 1;
         // A road that ends on a single diagonal source cell tapers to a point.
@@ -230,6 +233,8 @@ final class TessellateCommand implements Callable<Integer> {
         extendDiagonalJoins(chosen, domains, initialDomains, tiles, w, h);
         removeStraightRoadNicks(chosen, tiles, w, h);
         removeConvexRoadBumps(chosen, tiles, w, h);
+        removeSingleJoinNicks(chosen, tiles, w, h);
+        removeJunctionNicks(chosen, tiles, w, h);
         Path parent = json.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
         int missing = writeMissingLog(missingLog, domains, cornerKeys, chosen, w, h);
@@ -278,7 +283,7 @@ final class TessellateCommand implements Callable<Integer> {
                 + (original[pos + 1] == 1 ? 1 : 0)
                 + (original[pos - width] == 1 ? 1 : 0)
                 + (original[pos + width] == 1 ? 1 : 0);
-            if (neighbors >= 3) source[pos] = 1;
+            if (neighbors >= 3 && !isThreeWayRoadGap(original, width, height, pos)) source[pos] = 1;
         }
         trimStraightRoadLeadIns(source, width, height);
     }
@@ -332,10 +337,24 @@ final class TessellateCommand implements Callable<Integer> {
                 && original[ne] == 0 && original[sw] == 0) candidate = sw;
             else if (original[ne] == 1 && original[sw] == 1
                 && original[nw] == 0 && original[se] == 0) candidate = se;
-            if (candidate >= 0 && !touchesWater(original, width, height, candidate))
+            if (candidate >= 0 && !touchesWater(original, width, height, candidate)
+                && !isThreeWayRoadGap(original, width, height, candidate))
                 fill[candidate] = true;
         }
         for (int i = 0; i < source.length; i++) if (fill[i]) source[i] = 1;
+    }
+
+    private static boolean isThreeWayRoadGap(int[] source, int width, int height, int pos) {
+        int x = pos % width, y = pos / width;
+        if (x == 0 || y == 0 || x + 1 == width || y + 1 == height || source[pos] != 0)
+            return false;
+        int neighbors = (source[pos - 1] == 1 ? 1 : 0)
+            + (source[pos + 1] == 1 ? 1 : 0)
+            + (source[pos - width] == 1 ? 1 : 0)
+            + (source[pos + width] == 1 ? 1 : 0);
+        // The available diagonal pieces can keep this north-facing branch
+        // narrow. The mirrored junction currently needs its center filled.
+        return neighbors >= 3 && source[pos - width] == 1;
     }
 
     private static boolean hasRoadRun(int[] source, int width, int pos, int step) {
@@ -759,6 +778,83 @@ final class TessellateCommand implements Callable<Integer> {
                             break;
                         }
                     }
+                }
+            }
+        }
+    }
+
+    static void removeSingleJoinNicks(int[] chosen, List<Tile> tiles, int w, int h) {
+        for (int axis = 0; axis < 2; axis++) {
+            int lanes = axis == 0 ? h : w, length = axis == 0 ? w : h;
+            int step = axis == 0 ? 1 : w;
+            int forward = axis == 0 ? 1 : 2, back = axis == 0 ? 3 : 0;
+            int sideA = axis == 0 ? 0 : 3, sideB = axis == 0 ? 2 : 1;
+            String straight = axis == 0 ? "horizontal" : "vertical";
+            String convex = "-" + straight + "-convex-elbow";
+            String concave = "-" + straight + "-concave-elbow";
+            for (int lane = 0; lane < lanes; lane++) for (int start = 0; start + 1 < length; start++) {
+                int first = axis == 0 ? lane * w + start : start * w + lane;
+                int second = first + step;
+                if (chosen[first] < 0 || chosen[second] < 0) continue;
+                Tile a = tiles.get(chosen[first]), b = tiles.get(chosen[second]);
+                boolean convexFirst = a.shape.endsWith(convex);
+                if (convexFirst == b.shape.endsWith(convex)) continue;
+                if (!(convexFirst ? b : a).shape.endsWith("-diagonal-corner")) continue;
+                boolean replaced = false;
+                for (int ai = 0; ai < tiles.size() && !replaced; ai++) {
+                    Tile replacementA = tiles.get(ai);
+                    if (!(convexFirst ? replacementA.shape.equals(straight)
+                        : replacementA.shape.endsWith(concave))
+                        || !replacementA.connectors[back].equals(a.connectors[back])
+                        || !replacementA.connectors[sideA].equals(a.connectors[sideA])
+                        || !replacementA.connectors[sideB].equals(a.connectors[sideB])) continue;
+                    for (int bi = 0; bi < tiles.size(); bi++) {
+                        Tile replacementB = tiles.get(bi);
+                        if (!(convexFirst ? replacementB.shape.endsWith(concave)
+                            : replacementB.shape.equals(straight))
+                            || !replacementB.connectors[forward].equals(b.connectors[forward])
+                            || !replacementB.connectors[sideA].equals(b.connectors[sideA])
+                            || !replacementB.connectors[sideB].equals(b.connectors[sideB])
+                            || !replacementA.connectors[forward].equals(replacementB.connectors[back]))
+                            continue;
+                        chosen[first] = ai;
+                        chosen[second] = bi;
+                        replaced = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    static void removeJunctionNicks(int[] chosen, List<Tile> tiles, int w, int h) {
+        for (int y = 0; y < h; y++) for (int x = 0; x + 1 < w; x++) {
+            int leftPos = y * w + x, rightPos = leftPos + 1;
+            if (chosen[leftPos] < 0 || chosen[rightPos] < 0) continue;
+            Tile left = tiles.get(chosen[leftPos]), right = tiles.get(chosen[rightPos]);
+            boolean concaveLeft = left.shape.endsWith("-vertical-concave-elbow");
+            if (concaveLeft == right.shape.endsWith("-vertical-concave-elbow")) continue;
+            if (!(concaveLeft ? right : left).shape.endsWith("-horizontal-convex-elbow")) continue;
+            boolean replaced = false;
+            for (int li = 0; li < tiles.size() && !replaced; li++) {
+                Tile newLeft = tiles.get(li);
+                if (!(concaveLeft ? newLeft.shape.endsWith("-small-rounded-corner")
+                    : newLeft.shape.equals("horizontal"))
+                    || !newLeft.connectors[0].equals(left.connectors[0])
+                    || !newLeft.connectors[2].equals(left.connectors[2])
+                    || !newLeft.connectors[3].equals(left.connectors[3])) continue;
+                for (int ri = 0; ri < tiles.size(); ri++) {
+                    Tile newRight = tiles.get(ri);
+                    if (!(concaveLeft ? newRight.shape.equals("horizontal")
+                        : newRight.shape.endsWith("-small-rounded-corner"))
+                        || !newRight.connectors[0].equals(right.connectors[0])
+                        || !newRight.connectors[1].equals(right.connectors[1])
+                        || !newRight.connectors[2].equals(right.connectors[2])
+                        || !newLeft.connectors[1].equals(newRight.connectors[3])) continue;
+                    chosen[leftPos] = li;
+                    chosen[rightPos] = ri;
+                    replaced = true;
+                    break;
                 }
             }
         }

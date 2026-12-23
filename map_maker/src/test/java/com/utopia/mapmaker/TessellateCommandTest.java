@@ -2,9 +2,15 @@ package com.utopia.mapmaker;
 
 import static org.junit.Assert.*;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import javax.imageio.ImageIO;
 import org.junit.Rule;
 import org.junit.Test;
@@ -21,7 +27,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("result");
         Files.writeString(height, "[[0.5, 0.5, 0.5]]");
         Files.writeString(water, "[[1, 1, 1]]");
-        Files.writeString(roads, "[[0, 3, 3]]");
+        Files.writeString(roads, "[{\"type\":\"primary\",\"points\":[[1,0],[2,0]]}]");
         Files.writeString(metadata, """
             [
               {"index":2,"terrain":"road","shape":"solid","connectors":"road"},
@@ -50,7 +56,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("result");
         Files.writeString(height, "[[0.5, 0.5, 0.5]]");
         Files.writeString(water, "[[1, 1, 1]]");
-        Files.writeString(roads, "[[0, 1, 1]]");
+        writeRoadVectors(roads, "[[0, 1, 1]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":"grass","shape":"solid","connectors":"grass"},
              {"index":1,"terrain":"road","shape":"solid","connectors":"road"}]
@@ -72,7 +78,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("result");
         Files.writeString(height, "[[0.5, 0.5, 0.5]]");
         Files.writeString(water, "[[1, 1, 1]]");
-        Files.writeString(roads, "[[0, 1, 1]]");
+        writeRoadVectors(roads, "[[0, 1, 1]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":["grass","road"],"shape":"vertical",
               "connectors":["grass|road","wrong","grass|road","grass"]},
@@ -91,7 +97,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("isolated");
         Files.writeString(height, "[[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5]]");
         Files.writeString(water, "[[1,1,1],[1,1,1],[1,1,1]]");
-        Files.writeString(roads, "[[0,0,0],[0,1,0],[0,0,0]]");
+        writeRoadVectors(roads, "[[0,0,0],[0,1,0],[0,0,0]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":"grass","shape":"solid","connectors":"grass"},
              {"index":1,"terrain":"road","shape":"solid","connectors":"road"},
@@ -111,7 +117,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("corner");
         Files.writeString(height, "[[0.5, 0.5], [0.5, 0.5]]");
         Files.writeString(water, "[[0, 1], [1, 1]]");
-        Files.writeString(roads, "[[0, 0], [0, 0]]");
+        writeRoadVectors(roads, "[[0, 0], [0, 0]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":["grass","water"],"shape":"top-left-big-rounded-corner",
               "connectors":["water|grass","grass","grass","water|grass"]},
@@ -129,7 +135,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("diagonal");
         Files.writeString(height, "[[0.5, 0.5], [0.5, 0.5]]");
         Files.writeString(water, "[[0, 1], [1, 0]]");
-        Files.writeString(roads, "[[0, 0], [0, 0]]");
+        writeRoadVectors(roads, "[[0, 0], [0, 0]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":["water","grass"],
               "shape":"bottom-left-and-top-right-small-rounded-corner",
@@ -154,7 +160,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("diagonal-road");
         Files.writeString(height, "[[0.5, 0.5], [0.5, 0.5]]");
         Files.writeString(water, "[[1, 1], [1, 1]]");
-        Files.writeString(roads, "[[0, 1], [1, 0]]");
+        writeRoadVectors(roads, "[[0, 1], [1, 0]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":"road","shape":"solid","connectors":"road"},
              {"index":1,"terrain":["road","grass"],"shape":"top-left-diagonal-corner",
@@ -174,7 +180,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("bend");
         Files.writeString(height, "[[0.5, 0.5], [0.5, 0.5]]");
         Files.writeString(water, "[[1, 1], [1, 1]]");
-        Files.writeString(roads, "[[0, 1], [1, 1]]");
+        writeRoadVectors(roads, "[[0, 1], [1, 1]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":"road","shape":"solid","connectors":"road"},
              {"index":1,"terrain":"grass","shape":"solid","connectors":"grass"},
@@ -196,7 +202,7 @@ public class TessellateCommandTest {
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("width");
         Files.writeString(height, "[[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5]]");
         Files.writeString(water, "[[1,1,1],[1,1,1],[1,1,1]]");
-        Files.writeString(roads, "[[0,1,0],[1,1,0],[1,1,0]]");
+        writeRoadVectors(roads, "[[0,1,0],[1,1,0],[1,1,0]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":"grass","shape":"solid","connectors":"same"},
              {"index":1,"terrain":"road","shape":"solid","connectors":"same"},
@@ -235,11 +241,11 @@ public class TessellateCommandTest {
               "connectors":["grass|2road","road","grass|2road","grass"]}]
             """);
         ImageIO.write(new BufferedImage(8, 1, BufferedImage.TYPE_INT_RGB), "png", sheet.toFile());
-        Files.writeString(roads, "[[0,0],[1,1]]");
+        writeRoadVectors(roads, "[[0,0],[1,1]]");
         assertEquals(0, run(height, water, roads, metadata, sheet, output, "--seed=42"));
         assertEquals("[\n  [4, 4],\n  [1, 1]\n]\n",
             Files.readString(Path.of(output + ".json")));
-        Files.writeString(roads, "[[0,1],[0,1]]");
+        writeRoadVectors(roads, "[[0,1],[0,1]]");
         assertEquals(0, run(height, water, roads, metadata, sheet, output, "--seed=42"));
         assertEquals("[\n  [7, 1],\n  [7, 1]\n]\n",
             Files.readString(Path.of(output + ".json")));
@@ -255,7 +261,7 @@ public class TessellateCommandTest {
         String noRoad = "[" + String.join(",", java.util.Collections.nCopies(10, "0")) + "]";
         Files.writeString(height, "[" + String.join(",", java.util.Collections.nCopies(10, heights)) + "]");
         Files.writeString(water, "[" + String.join(",", java.util.Collections.nCopies(10, land)) + "]");
-        Files.writeString(roads, "[" + String.join(",", java.util.Collections.nCopies(10, noRoad)) + "]");
+        writeRoadVectors(roads, "[" + String.join(",", java.util.Collections.nCopies(10, noRoad)) + "]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":"grass","shape":"solid","connectors":"grass"},
              {"index":1,"terrain":"grass","shape":"solid","connectors":"grass"},
@@ -310,6 +316,76 @@ public class TessellateCommandTest {
         assertArrayEquals(new int[] {4, 5, 5, 6}, chosen);
     }
 
+    @Test public void removesSingleNickInsideDiagonalJoin() {
+        java.util.List<TessellateCommand.Tile> tiles = java.util.List.of(
+            new TessellateCommand.Tile(39, "bottom-right-diagonal-corner", new int[] {1, 1, 1, 0},
+                new String[] {"road", "road-2grass", "road|2grass", "road"}),
+            new TessellateCommand.Tile(54, "top-right-vertical-convex-elbow", new int[] {1, 0, 1, 0},
+                new String[] {"road|2grass", "grass", "road2|grass", "road"}),
+            new TessellateCommand.Tile(43, "bottom-right-vertical-concave-elbow", new int[] {1, 1, 1, 0},
+                new String[] {"road", "road-2grass", "road2|grass", "road"}),
+            new TessellateCommand.Tile(7, "vertical", new int[] {1, 0, 1, 0},
+                new String[] {"road2|grass", "grass", "road2|grass", "road"})
+        );
+        int[] chosen = {0, 1};
+        TessellateCommand.removeSingleJoinNicks(chosen, tiles, 1, 2);
+        assertArrayEquals(new int[] {2, 3}, chosen);
+    }
+
+    @Test public void removesSingleNickBeforeHorizontalRoad() {
+        java.util.List<TessellateCommand.Tile> tiles = java.util.List.of(
+            new TessellateCommand.Tile(49, "top-right-horizontal-convex-elbow", new int[] {0, 1, 1, 0},
+                new String[] {"grass", "grass2-road", "road", "grass-2road"}),
+            new TessellateCommand.Tile(41, "top-left-diagonal-corner", new int[] {0, 1, 1, 1},
+                new String[] {"grass2|road", "road", "road", "grass2-road"}),
+            new TessellateCommand.Tile(6, "horizontal", new int[] {0, 0, 1, 1},
+                new String[] {"grass", "grass-2road", "road", "grass-2road"}),
+            new TessellateCommand.Tile(45, "top-left-horizontal-concave-elbow", new int[] {1, 0, 1, 1},
+                new String[] {"grass2|road", "road", "road", "grass-2road"})
+        );
+        int[] chosen = {0, 1};
+        TessellateCommand.removeSingleJoinNicks(chosen, tiles, 2, 1);
+        assertArrayEquals(new int[] {2, 3}, chosen);
+    }
+
+    @Test public void roundsNorthEastJunctionWithoutNick() {
+        java.util.List<TessellateCommand.Tile> tiles = java.util.List.of(
+            new TessellateCommand.Tile(44, "top-right-vertical-concave-elbow", new int[] {1, 0, 1, 1},
+                new String[] {"road2|grass", "grass2-road", "road", "road"}),
+            new TessellateCommand.Tile(48, "top-left-horizontal-convex-elbow", new int[] {0, 1, 1, 0},
+                new String[] {"grass", "grass-2road", "road", "grass2-road"}),
+            new TessellateCommand.Tile(10, "top-right-small-rounded-corner", new int[] {1, 0, 1, 1},
+                new String[] {"road2|grass", "grass-2road", "road", "road"}),
+            new TessellateCommand.Tile(6, "horizontal", new int[] {0, 0, 1, 1},
+                new String[] {"grass", "grass-2road", "road", "grass-2road"})
+        );
+        int[] chosen = {0, 1};
+        TessellateCommand.removeJunctionNicks(chosen, tiles, 2, 1);
+        assertArrayEquals(new int[] {2, 3}, chosen);
+    }
+
+    @Test public void roundsBothSidesOfStraightTJunction() {
+        java.util.List<TessellateCommand.Tile> tiles = java.util.List.of(
+            new TessellateCommand.Tile(49, "top-right-horizontal-convex-elbow", new int[] {0, 1, 1, 0},
+                new String[] {"grass", "grass2-road", "road", "grass-2road"}),
+            new TessellateCommand.Tile(42, "top-left-vertical-concave-elbow", new int[] {1, 1, 1, 0},
+                new String[] {"grass|2road", "road", "road", "grass2-road"}),
+            new TessellateCommand.Tile(44, "top-right-vertical-concave-elbow", new int[] {1, 0, 1, 1},
+                new String[] {"road2|grass", "grass2-road", "road", "road"}),
+            new TessellateCommand.Tile(48, "top-left-horizontal-convex-elbow", new int[] {0, 1, 1, 0},
+                new String[] {"grass", "grass-2road", "road", "grass2-road"}),
+            new TessellateCommand.Tile(6, "horizontal", new int[] {0, 0, 1, 1},
+                new String[] {"grass", "grass-2road", "road", "grass-2road"}),
+            new TessellateCommand.Tile(8, "top-left-small-rounded-corner", new int[] {0, 1, 1, 1},
+                new String[] {"grass|2road", "road", "road", "grass-2road"}),
+            new TessellateCommand.Tile(10, "top-right-small-rounded-corner", new int[] {1, 0, 1, 1},
+                new String[] {"road2|grass", "grass-2road", "road", "road"})
+        );
+        int[] chosen = {0, 1, 2, 3};
+        TessellateCommand.removeJunctionNicks(chosen, tiles, 4, 1);
+        assertArrayEquals(new int[] {4, 5, 6, 4}, chosen);
+    }
+
     @Test public void keepsSolidRoadAtJunctionCenter() {
         java.util.List<TessellateCommand.Tile> tiles = java.util.List.of(
             new TessellateCommand.Tile(0, "top-left-diagonal-corner", new int[] {0, 1, 1, 1},
@@ -340,5 +416,25 @@ public class TessellateCommandTest {
         System.arraycopy(base, 0, args, 0, base.length);
         System.arraycopy(options, 0, args, base.length, options.length);
         return new CommandLine(new MapMakerCommand()).execute(args);
+    }
+
+    private static void writeRoadVectors(Path path, String matrix) throws IOException {
+        List<int[]> rows = new ArrayList<>();
+        try (JsonParser parser = new JsonFactory().createParser(matrix)) {
+            if (parser.nextToken() != JsonToken.START_ARRAY) throw new IOException("Invalid test road matrix");
+            while (parser.nextToken() == JsonToken.START_ARRAY) {
+                List<Integer> values = new ArrayList<>();
+                while (parser.nextToken() == JsonToken.VALUE_NUMBER_INT)
+                    values.add(parser.getIntValue());
+                rows.add(values.stream().mapToInt(Integer::intValue).toArray());
+            }
+        }
+        int width = rows.get(0).length;
+        List<RoadNetworkIO.Segment> segments = new ArrayList<>();
+        for (int y = 0; y < rows.size(); y++) for (int x = 0; x < width; x++) {
+            int type = rows.get(y)[x];
+            if (type > 0) segments.add(new RoadNetworkIO.Segment(type, new int[] {y * width + x}));
+        }
+        RoadNetworkIO.writeRoads(path, width, segments);
     }
 }

@@ -2,14 +2,12 @@ package com.utopia.mapmaker;
 
 import static org.junit.Assert.*;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
+import java.util.List;
 import javax.imageio.ImageIO;
 import org.junit.Rule;
 import org.junit.Test;
@@ -34,19 +32,24 @@ public class PathsCommandTest {
                          "--tertiary-count", "3", "--min-spacing", "3", "--seed", "42"};
         assertEquals(0, new CommandLine(new MapMakerCommand()).execute(args));
         Path roadsPath = Path.of(output + "_roads.json"), pngPath = Path.of(output + ".png");
-        int[][] roads = readRoads(roadsPath);
-        assertEquals(48, roads.length);
+        List<RoadNetworkIO.Segment> segments = RoadNetworkIO.readRoads(roadsPath, 48, 48);
+        assertTrue(Files.readString(roadsPath).contains("\"type\": \"primary\""));
         int[] counts = new int[4];
-        for (int[] row : roads) {
-            assertEquals(48, row.length);
-            for (int value : row) {
-                assertTrue(value >= 0 && value <= 3);
-                counts[value]++;
-            }
+        for (RoadNetworkIO.Segment segment : segments) {
+            assertTrue(segment.cells().length > 0);
+            counts[segment.type()]++;
+            for (int cell : segment.cells()) assertTrue(cell >= 0 && cell < 48 * 48);
         }
         assertTrue(counts[1] > 0);
         assertTrue(counts[2] > 0);
         assertTrue(counts[3] > 0);
+        byte[] roads = RoadNetworkIO.rasterize(segments, 48, 48);
+        RoadNetworkGenerator.Result generated = new RoadNetworkGenerator(map, water,
+            new int[] {4, 2, 3}, new double[] {.6, .3, .1}, 3, 3, 42).generate();
+        assertArrayEquals(generated.roads(), roads);
+        int roadCells = 0;
+        for (byte road : roads) if (road > 0) roadCells++;
+        assertTrue(roadCells > 0);
         BufferedImage png = ImageIO.read(pngPath.toFile());
         assertEquals(48, png.getWidth());
         assertEquals(48, png.getHeight());
@@ -62,8 +65,8 @@ public class PathsCommandTest {
         HeightMapIO.Map map = sampleMap();
         boolean[] water = water(map);
         RoadNetworkGenerator.Result result = new RoadNetworkGenerator(map, water,
-            new int[] {4, 2, 3}, new double[] {1, 1, 1},
-            new int[] {2, 1, 1}, 3, 3, 42).generate();
+            new int[] {4, 2, 3}, new double[] {1, 1, 1}, 3, 3, 42).generate();
+        assertArrayEquals(result.roads(), RoadNetworkIO.rasterize(result.segments(), 48, 48));
         for (RoadNetworkGenerator.Node node : result.nodes()) {
             int cell = node.cell(), x = cell % 48, y = cell / 48;
             assertFalse(water[cell]);
@@ -102,6 +105,36 @@ public class PathsCommandTest {
             }
         }
         for (int i = 0; i < 4; i++) assertTrue(seen[result.nodes()[i].cell()]);
+    }
+
+    @Test
+    public void rasterizesSegmentsThatJoinInTheMiddle() throws Exception {
+        Path path = temporaryFolder.getRoot().toPath().resolve("junction.json");
+        Files.writeString(path, """
+            [
+              {"type":"primary","points":[[1,2],[5,2]]},
+              {"type":"secondary","points":[[3,4],[3,2]]},
+              {"type":"tertiary","points":[[5,2],[6,3]]}
+            ]
+            """);
+        List<RoadNetworkIO.Segment> segments = RoadNetworkIO.readRoads(path, 7, 5);
+        assertEquals(3, segments.size());
+        assertEquals(3, segments.get(1).cells()[1] % 7);
+        byte[] roads = RoadNetworkIO.rasterize(segments, 7, 5);
+        assertEquals(1, roads[2 * 7 + 2]); // filled between the primary endpoints
+        assertEquals(1, roads[2 * 7 + 3]); // primary wins at the junction
+        assertEquals(2, roads[3 * 7 + 3]);
+        assertEquals(3, roads[3 * 7 + 6]);
+        assertEquals(0, roads[1 * 7 + 1]); // all roads have one-cell width
+    }
+
+    @Test
+    public void rejectsRoadMatrixAndOutOfBoundsPoints() throws Exception {
+        Path path = temporaryFolder.getRoot().toPath().resolve("invalid-roads.json");
+        Files.writeString(path, "[[0,1],[1,0]]");
+        assertThrows(IOException.class, () -> RoadNetworkIO.readRoads(path, 2, 2));
+        Files.writeString(path, "[{\"type\":\"primary\",\"points\":[[2,0]]}]");
+        assertThrows(IOException.class, () -> RoadNetworkIO.readRoads(path, 2, 2));
     }
 
     @Test
@@ -216,20 +249,4 @@ public class PathsCommandTest {
         return result;
     }
 
-    private static int[][] readRoads(Path path) throws Exception {
-        ArrayList<int[]> rows = new ArrayList<>();
-        try (JsonParser parser = new JsonFactory().createParser(path.toFile())) {
-            assertEquals(JsonToken.START_ARRAY, parser.nextToken());
-            while (parser.nextToken() == JsonToken.START_ARRAY) {
-                ArrayList<Integer> values = new ArrayList<>();
-                while (parser.nextToken() == JsonToken.VALUE_NUMBER_INT)
-                    values.add(parser.getIntValue());
-                assertEquals(JsonToken.END_ARRAY, parser.currentToken());
-                rows.add(values.stream().mapToInt(Integer::intValue).toArray());
-            }
-            assertEquals(JsonToken.END_ARRAY, parser.currentToken());
-            assertNull(parser.nextToken());
-        }
-        return rows.toArray(new int[0][]);
-    }
 }

@@ -1,31 +1,33 @@
 package com.utopia.mapmaker;
 
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.SplittableRandom;
 
 /** Places nodes, connects primary roads, then attaches secondary and tertiary paths. */
 final class RoadNetworkGenerator {
     record Node(int type, int cell) {}
-    record Result(byte[] roads, Node[] nodes) {}
+    record Result(byte[] roads, Node[] nodes, List<RoadNetworkIO.Segment> segments) {}
 
     private final HeightMapIO.Map map;
     private final boolean[] water;
-    private final int[] counts, widths;
+    private final int[] counts;
     private final double[] nearWaterProbability;
     private final int minSpacing;
     private final SplittableRandom random;
     private final byte[] roads;
+    private final List<RoadNetworkIO.Segment> segments = new ArrayList<>();
     private final GridRouter router;
     private final Node[] nodes;
     private final int[] nearWater, inland;
     private int nearCount, inlandCount, placed;
 
     RoadNetworkGenerator(HeightMapIO.Map map, boolean[] water, int[] counts, double[] probabilities,
-                         int[] widths, int minSpacing, int minWaterDistance, long seed) {
+                         int minSpacing, int minWaterDistance, long seed) {
         this.map = map;
         this.water = water;
         this.counts = counts;
-        this.widths = widths;
         nearWaterProbability = probabilities;
         this.minSpacing = minSpacing;
         random = new SplittableRandom(seed);
@@ -43,21 +45,21 @@ final class RoadNetworkGenerator {
         connectPrimary(primary);
         for (int i = 0; i < counts[1]; i++) {
             int secondary = place(2);
-            double[] costs = router.costsTo(secondary, primary, roads, widths[1]);
+            double[] costs = router.costsTo(secondary, primary, roads, 1);
             int first = 0, second = 1;
             if (costs[second] < costs[first]) { first = 1; second = 0; }
             for (int p = 2; p < primary.length; p++) {
                 if (costs[p] < costs[first]) { second = first; first = p; }
                 else if (costs[p] < costs[second]) second = p;
             }
-            paint(router.route(secondary, primary[first], roads, widths[1]).cells(), 2, widths[1], null);
-            paint(router.route(secondary, primary[second], roads, widths[1]).cells(), 2, widths[1], null);
+            paint(router.route(secondary, primary[first], roads, 1).cells(), 2, null);
+            paint(router.route(secondary, primary[second], roads, 1).cells(), 2, null);
         }
         for (int i = 0; i < counts[2]; i++) {
             int tertiary = place(3);
-            paint(router.nearestRoad(tertiary, roads, widths[2]).cells(), 3, widths[2], null);
+            paint(router.nearestRoad(tertiary, roads, 1).cells(), 3, null);
         }
-        return new Result(roads, nodes);
+        return new Result(roads, nodes, List.copyOf(segments));
     }
 
     private void classifyLand() {
@@ -114,7 +116,7 @@ final class RoadNetworkGenerator {
         int n = primary.length;
         if (n < 2) return;
         double[][] costs = new double[n][n];
-        for (int i = 0; i < n; i++) costs[i] = router.costsTo(primary[i], primary, roads, widths[0]);
+        for (int i = 0; i < n; i++) costs[i] = router.costsTo(primary[i], primary, roads, 1);
         boolean[][] linked = new boolean[n][n];
         boolean[] inTree = new boolean[n];
         inTree[0] = true;
@@ -129,7 +131,7 @@ final class RoadNetworkGenerator {
                     }
                 }
             }
-            paint(router.route(primary[from], primary[to], roads, widths[0]).cells(), 1, widths[0], null);
+            paint(router.route(primary[from], primary[to], roads, 1).cells(), 1, null);
             linked[from][to] = linked[to][from] = true;
             inTree[to] = true;
         }
@@ -149,9 +151,9 @@ final class RoadNetworkGenerator {
                     double direct = Math.hypot(primary[i] % map.width() - primary[j] % map.width(),
                                                primary[i] / map.width() - primary[j] / map.width());
                     if (before <= 2 * direct) continue;
-                    int[] candidate = router.route(primary[i], primary[j], roads, widths[0]).cells();
+                    int[] candidate = router.route(primary[i], primary[j], roads, 1).cells();
                     Changes changes = new Changes();
-                    paint(candidate, 1, widths[0], changes);
+                    paint(candidate, 1, changes);
                     double after = router.roadDistance(primary[i], primary[j], roads);
                     changes.restore(roads);
                     if (after <= before * 0.5 && before - after > bestSaving) {
@@ -161,31 +163,17 @@ final class RoadNetworkGenerator {
                 }
             }
             if (bestFrom < 0) return;
-            paint(bestPath, 1, widths[0], null);
+            paint(bestPath, 1, null);
             linked[bestFrom][bestTo] = linked[bestTo][bestFrom] = true;
         }
     }
 
-    private void paint(int[] path, int type, int width, Changes changes) {
-        int w = map.width(), h = map.height();
-        int start = -(width - 1) / 2, end = width / 2;
-        int offset = width % 2 == 0 ? 1 : 0;
-        int diameter = width % 2 == 0 ? width : width - 1;
+    private void paint(int[] path, int type, Changes changes) {
+        if (changes == null) segments.add(new RoadNetworkIO.Segment(type, path.clone()));
         for (int cell : path) {
-            int x = cell % w, y = cell / w;
-            for (int dy = start; dy <= end; dy++) {
-                int ny = y + dy;
-                if (ny < 0 || ny >= h) continue;
-                for (int dx = start; dx <= end; dx++) {
-                    int nx = x + dx;
-                    int ddx = 2 * dx - offset, ddy = 2 * dy - offset;
-                    if (nx < 0 || nx >= w || ddx * ddx + ddy * ddy > diameter * diameter) continue;
-                    int index = ny * w + nx;
-                    if (roads[index] == 0 || type < roads[index]) {
-                        if (changes != null) changes.record(index, roads[index]);
-                        roads[index] = (byte) type;
-                    }
-                }
+            if (roads[cell] == 0 || type < roads[cell]) {
+                if (changes != null) changes.record(cell, roads[cell]);
+                roads[cell] = (byte) type;
             }
         }
     }
