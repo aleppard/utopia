@@ -1,0 +1,404 @@
+[
+  {
+    "index": 0,
+    "terrain": "grass",
+    "shape": "solid",
+    "connectors": "grass"
+  },
+  {
+    "index": 1,
+    "terrain": "grass",
+    "shape": "solid",
+    "connectors": "grass"
+  },
+  {
+    "index": 2,
+    "terrain": "grass",
+    "shape": "solid",
+    "connectors": "grass"
+  },
+  {
+    "index": 3,
+    "terrain": "grass",
+    "shape": "solid",
+    "connectors": "grass"
+  },
+  {
+    "index": 4,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "vertical",
+    "connectors": [
+      "grass|road",
+      "road",
+      "grass|road",
+      "grass"
+    ]
+  },
+  {
+    "index": 5,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "horizontal",
+    "connectors": [
+      "road",
+      "road-grass",
+      "grass",
+      "road-grass"
+    ]
+  },
+  {
+    "index": 6,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "horizontal",
+    "connectors": [
+      "grass",
+      "grass-road",
+      "road",
+      "grass-road"
+    ]
+  },
+  {
+    "index": 7,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "vertical",
+    "connectors": [
+      "road|grass",
+      "grass",
+      "road|grass",
+      "road"
+    ]
+  },
+  {
+    "index": 8,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-left-small-rounded-corner",
+    "connectors": [
+      "grass|road",
+      "road",
+      "road",
+      "grass-road"
+    ]
+  },
+  {
+    "index": 9,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-right-small-rounded-corner",
+    "connectors": [
+      "road",
+      "road-grass",
+      "road|grass",
+      "road"
+    ]
+  },
+  {
+    "index": 10,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-right-small-rounded-corner",
+    "connectors": [
+      "road|grass",
+      "grass-road",
+      "road",
+      "road"
+    ]
+  },
+  {
+    "index": 11,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-left-small-rounded-corner",
+    "connectors": [
+      "road",
+      "road",
+      "grass|road",
+      "road-grass"
+    ]
+  },
+  {
+    "index": 12,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "bottom-right-big-rounded-corner",
+    "connectors": [
+      "grass",
+      "grass-road",
+      "grass|road",
+      "grass"
+    ]
+  },
+  {
+    "index": 13,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "top-right-big-rounded-corner",
+    "connectors": [
+      "grass|road",
+      "road-grass",
+      "grass",
+      "grass"
+    ]
+  },
+  {
+    "index": 14,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "bottom-left-big-rounded-corner",
+    "connectors": [
+      "grass",
+      "grass",
+      "road|grass",
+      "grass-road"
+    ]
+  },
+  {
+    "index": 15,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "top-left-big-rounded-corner",
+    "connectors": [
+      "road|grass",
+      "grass",
+      "grass",
+      "road-grass"
+    ]
+  },
+  {
+    "index": 16,
+    "terrain": [
+      "water",
+      "grass"
+    ],
+    "shape": "horizontal",
+    "connectors": [
+      "water",
+      "water-grass",
+      "grass",
+      "water-grass"
+    ]
+  },
+  {
+    "index": 17,
+    "terrain": [
+      "grass",
+      "water"
+    ],
+    "shape": "horizontal",
+    "connectors": [
+      "grass",
+      "grass-water",
+      "water",
+      "grass-water"
+    ]
+  },
+  {
+    "index": 18,
+    "terrain": [
+      "water"
+    ],
+    "shape": "solid",
+    "connectors": "water"
+  },
+  {
+    "index": 19,
+    "terrain": [
+      "grass",
+      "water"
+    ],
+    "shape": "bottom-right-big-rounded-corner",
+    "connectors": [
+      "grass",
+      "grass-water",
+      "grass|water",
+      "grass"
+    ]
+  },
+  {
+    "index": 20,
+    "terrain": [
+      "grass",
+      "water"
+    ],
+    "shape": "top-right-big-rounded-corner",
+    "connectors": [
+      "grass|water",
+      "water-grass",
+      "grass",
+      "grass"
+    ]
+  },
+  {
+    "index": 21,
+    "terrain": [
+      "grass",
+      "water"
+    ],
+    "shape": "bottom-left-big-rounded-corner",
+    "connectors": [
+      "grass",
+      "grass",
+      "water|grass",
+      "grass-water"
+    ]
+  },
+  {
+    "index": 22,
+    "terrain": [
+      "grass",
+      "water"
+    ],
+    "shape": "top-left-big-rounded-corner",
+    "connectors": [
+      "water|grass",
+      "grass",
+      "grass",
+      "water-grass"
+    ]
+  },
+  {
+    "index": 23,
+    "terrain": "road",
+    "shape": "solid",
+    "connectors": "road"
+  },
+  {
+    "index": 24,
+    "terrain": [
+      "water",
+      "grass"
+    ],
+    "shape": "top-left-small-rounded-corner",
+    "connectors": [
+      "grass|water",
+      "water",
+      "water",
+      "grass-water"
+    ]
+  },
+  {
+    "index": 25,
+    "terrain": [
+      "water",
+      "grass"
+    ],
+    "shape": "top-right-small-rounded-corner",
+    "connectors": [
+      "water|grass",
+      "grass-water",
+      "water",
+      "water"
+    ]
+  },
+  {
+    "index": 26,
+    "terrain": [
+      "water",
+      "grass"
+    ],
+    "shape": "bottom-right-small-rounded-corner",
+    "connectors": [
+      "water",
+      "water-grass",
+      "water|grass",
+      "water"
+    ]
+  },
+  {
+    "index": 27,
+    "terrain": [
+      "water",
+      "grass"
+    ],
+    "shape": "bottom-left-small-rounded-corner",
+    "connectors": [
+      "water",
+      "water",
+      "grass|water",
+      "water-grass"
+    ]
+  },
+  {
+    "index": 28,
+    "terrain": [
+      "water",
+      "grass"
+    ],
+    "shape": "vertical",
+    "connectors": [
+      "water|grass",
+      "grass",
+      "water|grass",
+      "water"
+    ]
+  },
+  {
+    "index": 29,
+    "terrain": [
+      "grass",
+      "water"
+    ],
+    "shape": "vertical",
+    "connectors": [
+      "grass|water",
+      "water",
+      "grass|water",
+      "grass"
+    ]
+  },
+  {
+    "index": 30,
+    "terrain": [
+      "water",
+      "grass"
+    ],
+    "shape": "bottom-left-and-top-right-small-rounded-corner",
+    "connectors": [
+      "water|grass",
+      "grass-water",
+      "grass|water",
+      "water-grass"
+    ]
+  },
+  {
+    "index": 31,
+    "terrain": [
+      "water",
+      "grass"
+    ],
+    "shape": "top-left-and-bottom-right-small-rounded-corner",
+    "connectors": [
+      "grass|water",
+      "water-grass",
+      "water|grass",
+      "grass-water"
+    ]
+  }
+]
