@@ -116,7 +116,7 @@ The `tiles.json` describtes the tiles in the PNG file. The
     index: 4,
     terrain: ["grass", "road"],
     shape: "vertical",
-    connectors: ["grass|road", "road", "grass|road", "grass"]
+    connectors: ["grass|2road", "road", "grass|2road", "grass"]
   }, ...
 ]
 ```
@@ -129,7 +129,7 @@ Where each tile has:
 * One or more terrain types defined below.
 * A shape define below.
 * One or four connectors that define which tiles can connect to which
-  other. These are the connectors for the north, east, south & west
+  other. These are the connectors for the top, right, bottom & left
   edges respectively. Only tiles with matching connector strings can
   connect on that edge. The string values themselves are arbitrary and
   user-defined.
