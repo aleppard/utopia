@@ -436,16 +436,16 @@ final class TessellateCommand implements Callable<Integer> {
             case "solid" -> new int[] {a, a, a, a};
             case "horizontal" -> new int[] {a, a, b, b};
             case "vertical" -> new int[] {a, b, a, b};
-            case "top-left-small-corner" -> new int[] {b, a, a, a};
-            case "top-right-small-corner" -> new int[] {a, b, a, a};
-            case "bottom-left-small-corner" -> new int[] {a, a, b, a};
-            case "bottom-right-small-corner" -> new int[] {a, a, a, b};
-            case "bottom-left-and-top-right-small-corner" -> new int[] {a, b, b, a};
-            case "top-left-and-bottom-right-small-corner" -> new int[] {b, a, a, b};
-            case "top-left-big-corner" -> new int[] {b, a, a, a};
-            case "top-right-big-corner" -> new int[] {a, b, a, a};
-            case "bottom-left-big-corner" -> new int[] {a, a, b, a};
-            case "bottom-right-big-corner" -> new int[] {a, a, a, b};
+            case "top-left-small-rounded-corner" -> new int[] {b, a, a, a};
+            case "top-right-small-rounded-corner" -> new int[] {a, b, a, a};
+            case "bottom-left-small-rounded-corner" -> new int[] {a, a, b, a};
+            case "bottom-right-small-rounded-corner" -> new int[] {a, a, a, b};
+            case "bottom-left-and-top-right-small-rounded-corner" -> new int[] {a, b, b, a};
+            case "top-left-and-bottom-right-small-rounded-corner" -> new int[] {b, a, a, b};
+            case "top-left-big-rounded-corner" -> new int[] {b, a, a, a};
+            case "top-right-big-rounded-corner" -> new int[] {a, b, a, a};
+            case "bottom-left-big-rounded-corner" -> new int[] {a, a, b, a};
+            case "bottom-right-big-rounded-corner" -> new int[] {a, a, a, b};
             default -> throw new IOException("Invalid tile metadata: unknown shape " + shape);
         };
     }

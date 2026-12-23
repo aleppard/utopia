@@ -92,7 +92,7 @@ public class TessellateCommandTest {
         Files.writeString(water, "[[0, 1], [1, 1]]");
         Files.writeString(roads, "[[0, 0], [0, 0]]");
         Files.writeString(metadata, """
-            [{"index":0,"terrain":["grass","water"],"shape":"top-left-big-corner",
+            [{"index":0,"terrain":["grass","water"],"shape":"top-left-big-rounded-corner",
               "connectors":["water|grass","grass","grass","water|grass"]},
              {"index":1,"terrain":"grass","shape":"solid","connectors":"grass"}]
             """);
@@ -111,7 +111,7 @@ public class TessellateCommandTest {
         Files.writeString(roads, "[[0, 0], [0, 0]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":["water","grass"],
-              "shape":"bottom-left-and-top-right-small-corner",
+              "shape":"bottom-left-and-top-right-small-rounded-corner",
               "connectors":["water|grass","grass-water","grass|water","water-grass"]},
              {"index":1,"terrain":["grass","water"],"shape":"horizontal",
               "connectors":["grass","grass-water","water","grass-water"]},

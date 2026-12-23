@@ -176,9 +176,9 @@ When specifying the terrains specify the terrain on the left first.
     ⣿⣿⢕⢕
     ⣿⣿⢕⢕
 
-##### Small Corners
+##### Small Rounded Corners
 
-`shape: top-left-small-corner`
+`shape: top-left-small-rounded-corner`
 
 When specifying the terrains specify the majority terrain first
 (i.e. the terrain that is having a bite taken out of it).
@@ -188,27 +188,27 @@ When specifying the terrains specify the majority terrain first
     ⣿⣿⣿⣿
     ⣿⣿⣿⣿
 
-`shape: top-right-small-corner`
-`shape: bottom-left-small-corner`
-`shape: bottom-right-small-corner`
-`shape: bottom-left-and-top-right-small-corner`
-`shape: top-left-and-bottom-right-small-corner`
+`shape: top-right-small-rounded-corner`
+`shape: bottom-left-small-rounded-corner`
+`shape: bottom-right-small-rounded-corner`
+`shape: bottom-left-and-top-right-small-rounded-corner`
+`shape: top-left-and-bottom-right-small-rounded-corner`
 
-##### Big Corners
+##### Big Rounded Corners
 
 When specifying the terrains specify the terrain that is having the
 bite taken out of it first.
 
-`shape: bottom-right-big-corner`
+`shape: bottom-right-big-rounded-corner`
 
     ⣿⣿⣿⣿
     ⣿⣿⠟⠉
     ⣿⠏⠀⠀
     ⣿⠀⠀⠀
 
-`shape: bottom-right-big-corner`
-`shape: top-left-big-corner`
-`shape: top-right-big-corner`
+`shape: bottom-right-big-rounded-corner`
+`shape: top-left-big-rounded-corner`
+`shape: top-right-big-rounded-corner`
 
 ### Running tessellation
 
