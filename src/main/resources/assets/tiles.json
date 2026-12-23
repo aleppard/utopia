@@ -407,7 +407,7 @@
       "road",
       "grass"
     ],
-    "shape": "bottom-left-horizontal-elbow",
+    "shape": "bottom-left-horizontal-concave-elbow",
     "connectors": [
       "road",
       "road",
@@ -421,7 +421,7 @@
       "road",
       "grass"
     ],
-    "shape": "bottom-left-vertical-elbow",
+    "shape": "bottom-left-vertical-concave-elbow",
     "connectors": [
       "road",
       "road",
@@ -547,7 +547,7 @@
       "road",
       "grass"
     ],
-    "shape": "top-left-vertical-elbow",
+    "shape": "top-left-vertical-concave-elbow",
     "connectors": [
       "grass|2road",
       "road",
@@ -561,7 +561,7 @@
       "road",
       "grass"
     ],
-    "shape": "bottom-right-vertical-elbow",
+    "shape": "bottom-right-vertical-concave-elbow",
     "connectors": [
       "road",
       "road-2grass",
@@ -575,7 +575,7 @@
       "road",
       "grass"
     ],
-    "shape": "top-right-vertical-elbow",
+    "shape": "top-right-vertical-concave-elbow",
     "connectors": [
       "road2|grass",
       "grass2-road",
@@ -589,7 +589,7 @@
       "road",
       "grass"
     ],
-    "shape": "top-left-horizontal-elbow",
+    "shape": "top-left-horizontal-concave-elbow",
     "connectors": [
       "grass2|road",
       "road",
@@ -603,7 +603,7 @@
       "road",
       "grass"
     ],
-    "shape": "bottom-right-horizontal-elbow",
+    "shape": "bottom-right-horizontal-concave-elbow",
     "connectors": [
       "road",
       "road2-grass",
@@ -617,7 +617,7 @@
       "road",
       "grass"
     ],
-    "shape": "top-right-horizontal-elbow",
+    "shape": "top-right-horizontal-concave-elbow",
     "connectors": [
       "road|2grass",
       "grass-2road",

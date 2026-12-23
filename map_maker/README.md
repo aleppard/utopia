@@ -216,16 +216,16 @@ A tile that transitions from a vertical tile to a diagonal tile.
 When specifying the terrains specify the terrain that is having the
 bite taken out of it first.
 
-`shape: top-left-vertical-elbow'
+`shape: top-left-vertical-concave-elbow'
 
     ⠀⠀⣿⣿
     ⠀⠀⣿⣿
     ⢀⣴⣿⣿
     ⣿⣿⣿⣿
     
-`shape: top-right-vertical-elbow'
-`shape: bottom-left-vertical-elbow'
-`shape: bottom-right-vertical-elbow'
+`shape: top-right-vertical-concave-elbow'
+`shape: bottom-left-vertical-concave-elbow'
+`shape: bottom-right-vertical-concave-elbow'
 
 #### Horizontal Elbows
 
@@ -233,16 +233,16 @@ A tile that transitions from a horizontal tile to a diagonal tile.
 When specifying the terrains specify the terrain that is having the
 bite taken out of it first.
 
-`shape: top-left-horizontal-elbow'
+`shape: top-left-horizontal-concave-elbow'
 
     ⠀⠀⢀⣿
     ⠀ ⣴⣿
     ⣿⣿⣿⣿
     ⣿⣿⣿⣿
   
-`shape: top-right-horizontal-elbow'
-`shape: bottom-left-horizontal-elbow'
-`shape: bottom-right-horizontal-elbow'
+`shape: top-right-horizontal-concave-elbow'
+`shape: bottom-left-horizontal-concave-elbow'
+`shape: bottom-right-horizontal-concave-elbow'
 
 #### Diagonal corner
 

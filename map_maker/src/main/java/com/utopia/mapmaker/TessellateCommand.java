@@ -538,8 +538,8 @@ final class TessellateCommand implements Callable<Integer> {
 
     private static boolean isDiagonalRoad(Tile tile) {
         boolean diagonal = tile.shape.endsWith("-diagonal-corner")
-            || tile.shape.endsWith("-vertical-elbow")
-            || tile.shape.endsWith("-horizontal-elbow");
+            || tile.shape.endsWith("-vertical-concave-elbow")
+            || tile.shape.endsWith("-horizontal-concave-elbow");
         boolean road = false, grass = false;
         for (int corner : tile.corners) {
             road |= corner == 1;
@@ -582,8 +582,8 @@ final class TessellateCommand implements Callable<Integer> {
             int differences = (tile.corners[0] == nw ? 0 : 1) + (tile.corners[1] == ne ? 0 : 1)
                 + (tile.corners[2] == sw ? 0 : 1) + (tile.corners[3] == se ? 0 : 1);
             boolean newRoadShape = tile.shape.endsWith("-diagonal-corner")
-                || tile.shape.endsWith("-vertical-elbow")
-                || tile.shape.endsWith("-horizontal-elbow");
+                || tile.shape.endsWith("-vertical-concave-elbow")
+                || tile.shape.endsWith("-horizontal-concave-elbow");
             boolean roadAndGrass = Arrays.stream(tile.corners).anyMatch(c -> c == 0)
                 && Arrays.stream(tile.corners).anyMatch(c -> c == 1);
             int roadGain = (nw == 0 && tile.corners[0] == 1 ? 1 : 0)
@@ -868,13 +868,13 @@ final class TessellateCommand implements Callable<Integer> {
             case "top-right-big-rounded-corner" -> new int[] {a, b, a, a};
             case "bottom-left-big-rounded-corner" -> new int[] {a, a, b, a};
             case "bottom-right-big-rounded-corner" -> new int[] {a, a, a, b};
-            case "top-left-vertical-elbow", "top-left-horizontal-elbow", "top-left-diagonal-corner"
+            case "top-left-vertical-concave-elbow", "top-left-horizontal-concave-elbow", "top-left-diagonal-corner"
                 -> new int[] {b, a, a, a};
-            case "top-right-vertical-elbow", "top-right-horizontal-elbow", "top-right-diagonal-corner"
+            case "top-right-vertical-concave-elbow", "top-right-horizontal-concave-elbow", "top-right-diagonal-corner"
                 -> new int[] {a, b, a, a};
-            case "bottom-left-vertical-elbow", "bottom-left-horizontal-elbow", "bottom-left-diagonal-corner"
+            case "bottom-left-vertical-concave-elbow", "bottom-left-horizontal-concave-elbow", "bottom-left-diagonal-corner"
                 -> new int[] {a, a, b, a};
-            case "bottom-right-vertical-elbow", "bottom-right-horizontal-elbow", "bottom-right-diagonal-corner"
+            case "bottom-right-vertical-concave-elbow", "bottom-right-horizontal-concave-elbow", "bottom-right-diagonal-corner"
                 -> new int[] {a, a, a, b};
             default -> throw new IOException("Invalid tile metadata: unknown shape " + shape);
         };
