@@ -210,6 +210,56 @@ bite taken out of it first.
 `shape: top-left-big-rounded-corner`
 `shape: top-right-big-rounded-corner`
 
+#### Vertical Elbows
+
+A tile that transitions from a vertical tile to a diagonal tile.
+When specifying the terrains specify the terrain that is having the
+bite taken out of it first.
+
+`shape: top-left-vertical-elbow'
+
+    ⠀⠀⣿⣿
+    ⠀⠀⣿⣿
+    ⢀⣴⣿⣿
+    ⣿⣿⣿⣿
+    
+`shape: top-right-vertical-elbow'
+`shape: bottom-left-vertical-elbow'
+`shape: bottom-right-vertical-elbow'
+
+#### Horizontal Elbows
+
+A tile that transitions from a horizontal tile to a diagonal tile.
+When specifying the terrains specify the terrain that is having the
+bite taken out of it first.
+
+`shape: top-left-horizontal-elbow'
+
+    ⠀⠀⢀⣿
+    ⠀ ⣴⣿
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+  
+`shape: top-right-horizontal-elbow'
+`shape: bottom-left-horizontal-elbow'
+`shape: bottom-right-horizontal-elbow'
+
+#### Diagonal corner
+
+When specifying the terrains specify the terrain that is having the
+bite taken out of it first.
+
+`shape: top-left-diagonal-corner`
+
+    ⠀⣴⣿⣿
+    ⣴⣿⣿⣿
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+
+`shape: top-right-diagonal-corner'
+`shape: bottom-left-diagonal-corner'
+`shape: bottom-right-diagonal-corner'
+
 ### Running tessellation
 
 You can run tessellation by running the following command:

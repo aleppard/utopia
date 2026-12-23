@@ -400,5 +400,229 @@
       "water2|grass",
       "grass-2water"
     ]
+  },
+  {
+    "index": 32,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-left-horizontal-elbow",
+    "connectors": [
+      "road",
+      "road",
+      "grass2|road",
+      "road2-grass"
+    ]
+  },
+  {
+    "index": 33,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-left-vertical-elbow",
+    "connectors": [
+      "road",
+      "road",
+      "grass|2road",
+      "road-2grass"
+    ]
+  },
+  {
+    "index": 34,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-left-diagonal-corner",
+    "connectors": [
+      "road",
+      "road",
+      "grass2|road",
+      "road-2grass"
+    ]
+  },
+  {
+    "index": 35,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "top-right-diagonal-corner",
+    "connectors": [
+      "grass2|road",
+      "road-2grass",
+      "grass",
+      "grass"
+    ]
+  },
+  {
+    "index": 36,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "top-left-diagonal-corner",
+    "connectors": [
+      "road|2grass",
+      "grass",
+      "grass",
+      "road-2grass"
+    ]
+  },
+  {
+    "index": 37,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "bottom-left-diagonal-corner",
+    "connectors": [
+      "grass",
+      "grass",
+      "road|2grass",
+      "grass2-road"
+    ]
+  },
+  {
+    "index": 38,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "bottom-right-diagonal-corner",
+    "connectors": [
+      "grass",
+      "grass2-road",
+      "grass2|road",
+      "grass"
+    ]
+  },
+  {
+    "index": 39,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-right-diagonal-corner",
+    "connectors": [
+      "road",
+      "road-2grass",
+      "road|2grass",
+      "road"
+    ]
+  },
+  {
+    "index": 40,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-right-diagonal-corner",
+    "connectors": [
+      "road|2grass",
+      "grass2-road",
+      "road",
+      "road"
+    ]
+  },
+  {
+    "index": 41,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-left-diagonal-corner",
+    "connectors": [
+      "grass2|road",
+      "road",
+      "road",
+      "grass2-road"
+    ]
+  },
+  {
+    "index": 42,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-left-vertical-elbow",
+    "connectors": [
+      "grass|2road",
+      "road",
+      "road",
+      "grass2-road"
+    ]
+  },
+  {
+    "index": 43,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-right-vertical-elbow",
+    "connectors": [
+      "road",
+      "road-2grass",
+      "road2|grass",
+      "road"
+    ]
+  },
+  {
+    "index": 44,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-right-vertical-elbow",
+    "connectors": [
+      "road2|grass",
+      "grass2-road",
+      "road",
+      "road"
+    ]
+  },
+  {
+    "index": 45,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-left-horizontal-elbow",
+    "connectors": [
+      "grass2|road",
+      "road",
+      "road",
+      "grass-2road"
+    ]
+  },
+  {
+    "index": 46,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-right-horizontal-elbow",
+    "connectors": [
+      "road",
+      "road2-grass",
+      "road|2grass",
+      "road"
+    ]
+  },
+  {
+    "index": 47,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-right-horizontal-elbow",
+    "connectors": [
+      "road|2grass",
+      "grass-2road",
+      "road",
+      "road"
+    ]
   }
 ]

@@ -122,6 +122,56 @@ final class TessellateCommand implements Callable<Integer> {
                     }
                 }
         }
+        boolean[] roadFill = new boolean[source.length];
+        int sourceWidth = height.width(), sourceHeight = height.height();
+        for (int y = 0; y + 1 < sourceHeight; y++) for (int x = 0; x + 1 < sourceWidth; x++) {
+            int nw = source[y * sourceWidth + x], ne = source[y * sourceWidth + x + 1];
+            int sw = source[(y + 1) * sourceWidth + x], se = source[(y + 1) * sourceWidth + x + 1];
+            if (nw == 2 || ne == 2 || sw == 2 || se == 2) continue;
+            int lower, upper;
+            if (nw == se && nw == 0 && ne == sw && ne == 1) {
+                lower = (y + 1) * sourceWidth + x + 1;
+                upper = y * sourceWidth + x;
+            } else if (nw == se && nw == 1 && ne == sw && ne == 0) {
+                lower = (y + 1) * sourceWidth + x;
+                upper = y * sourceWidth + x + 1;
+            } else {
+                lower = upper = -1;
+            }
+            if (lower < 0) continue;
+            int fill = touchesWater(source, sourceWidth, sourceHeight, lower)
+                && !touchesWater(source, sourceWidth, sourceHeight, upper) ? upper : lower;
+            if (!touchesWater(source, sourceWidth, sourceHeight, fill)) roadFill[fill] = true;
+        }
+        for (int i = 0; i < source.length; i++) if (roadFill[i]) source[i] = 1;
+        // Shoreline trimming can leave a lone road pixel. Four rounded tiles
+        // around it would render as a disconnected square of road.
+        int[] connectedRoads = source.clone();
+        for (int y = 0; y < sourceHeight; y++) for (int x = 0; x < sourceWidth; x++) {
+            int pos = y * sourceWidth + x;
+            if (connectedRoads[pos] != 1) continue;
+            boolean connected = (x > 0 && connectedRoads[pos - 1] == 1)
+                || (x + 1 < sourceWidth && connectedRoads[pos + 1] == 1)
+                || (y > 0 && connectedRoads[pos - sourceWidth] == 1)
+                || (y + 1 < sourceHeight && connectedRoads[pos + sourceWidth] == 1);
+            if (!connected) source[pos] = 0;
+        }
+        boolean[] diagonalZone = new boolean[w * h];
+        for (int y = 0; y + 1 < sourceHeight; y++) for (int x = 0; x + 1 < sourceWidth; x++) {
+            int nw = source[y * sourceWidth + x], ne = source[y * sourceWidth + x + 1];
+            int sw = source[(y + 1) * sourceWidth + x], se = source[(y + 1) * sourceWidth + x + 1];
+            if (nw == 2 || ne == 2 || sw == 2 || se == 2) continue;
+            int roadsInBlock = nw + ne + sw + se;
+            if (roadsInBlock == 0 || roadsInBlock == 4) continue;
+            if (roadsInBlock == 2 && !(nw == se && ne == sw)) continue;
+            // A staircase turn has one or three road corners. Allow diagonal
+            // pieces around it even when that slightly changes the road edge.
+            int tileX = (x + 1) * tilesPerPixel - 1, tileY = (y + 1) * tilesPerPixel - 1;
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                int nx = tileX + dx, ny = tileY + dy;
+                if (nx >= 0 && ny >= 0 && nx < w && ny < h) diagonalZone[ny * w + nx] = true;
+            }
+        }
         // Each output tile uses its four source-grid corner terrains. At higher
         // resolution, boundaries occupy the last tile of each source pixel.
         int[][] domains = new int[w * h][];
@@ -133,12 +183,43 @@ final class TessellateCommand implements Callable<Integer> {
             int sw = sample(source, height.width(), height.height(), x, y + 1, tilesPerPixel);
             int se = sample(source, height.width(), height.height(), x + 1, y + 1, tilesPerPixel);
             int key = nw + 3 * ne + 9 * sw + 27 * se;
-            int[] domain = cache.computeIfAbsent(key, k -> matchingTiles(tiles, nw, ne, sw, se));
+            boolean diagonal = diagonalZone[y * w + x];
+            int gainMask = diagonal ? supportedRoadGain(source, sourceWidth, sourceHeight,
+                x, y, tilesPerPixel) : 0;
+            int cacheKey = key + (diagonal ? 81 * (gainMask + 1) : 0);
+            int[] domain = cache.computeIfAbsent(cacheKey, k -> diagonal
+                ? diagonalTiles(tiles, nw, ne, sw, se, gainMask)
+                : matchingTiles(tiles, nw, ne, sw, se));
             domains[y * w + x] = domain;
             cornerKeys[y * w + x] = (byte) key;
         }
+        int[][] initialDomains = domains.clone();
         long effectiveSeed = seed == null ? ThreadLocalRandom.current().nextLong() : seed;
         int[] chosen = solve(tiles, domains, w, h, new SplittableRandom(effectiveSeed));
+        // Restore exact terrain matching at gaps, then relax only neighbors
+        // whose connectors actually block a tile at a remaining gap.
+        for (int attempt = 0; attempt < 8; attempt++) {
+            boolean changed = false;
+            for (int pos = 0; pos < chosen.length; pos++) {
+                if (chosen[pos] < 0)
+                    changed |= restoreExactDomain(pos, diagonalZone, cornerKeys, domains, cache, tiles);
+            }
+            if (!changed) break;
+            chosen = solve(tiles, domains, w, h, new SplittableRandom(effectiveSeed));
+        }
+        for (int attempt = 0; attempt < 4; attempt++) {
+            boolean changed = false;
+            for (int pos = 0; pos < chosen.length; pos++) {
+                if (chosen[pos] >= 0) continue;
+                changed |= relaxBlockingNeighbors(pos, chosen, domains, diagonalZone,
+                    cornerKeys, cache, tiles, w, h);
+            }
+            if (!changed) break;
+            chosen = solve(tiles, domains, w, h, new SplittableRandom(effectiveSeed));
+        }
+        improveRoadSymmetry(chosen, domains, tiles, w, h);
+        fillMissingCorners(chosen, domains, tiles, w, h);
+        fillMissingPatches(chosen, domains, initialDomains, cornerKeys, tiles, w, h);
         Path parent = json.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
         int missing = writeMissingLog(missingLog, domains, cornerKeys, chosen, w, h);
@@ -163,6 +244,320 @@ final class TessellateCommand implements Callable<Integer> {
         return source[Math.min(y / scale, h - 1) * w + Math.min(x / scale, w - 1)];
     }
 
+    private static int supportedRoadGain(int[] source, int w, int h, int x, int y, int scale) {
+        int mask = 0;
+        for (int corner = 0; corner < 4; corner++) {
+            int sx = Math.min((x + (corner % 2)) / scale, w - 1);
+            int sy = Math.min((y + (corner / 2)) / scale, h - 1);
+            if (source[sy * w + sx] != 0) continue;
+            int roads = (sx > 0 && source[sy * w + sx - 1] == 1 ? 1 : 0)
+                + (sx + 1 < w && source[sy * w + sx + 1] == 1 ? 1 : 0)
+                + (sy > 0 && source[(sy - 1) * w + sx] == 1 ? 1 : 0)
+                + (sy + 1 < h && source[(sy + 1) * w + sx] == 1 ? 1 : 0);
+            if (roads >= 2) mask |= 1 << corner;
+        }
+        return mask;
+    }
+
+    private static boolean touchesWater(int[] source, int width, int height, int cell) {
+        int x = cell % width, y = cell / width;
+        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+            int nx = x + dx, ny = y + dy;
+            if (nx >= 0 && ny >= 0 && nx < width && ny < height
+                && source[ny * width + nx] == 2) return true;
+        }
+        return false;
+    }
+
+    private static boolean restoreExactDomain(int pos, boolean[] diagonalZone, byte[] cornerKeys,
+                                              int[][] domains, Map<Integer, int[]> cache,
+                                              List<Tile> tiles) {
+        if (!diagonalZone[pos]) return false;
+        diagonalZone[pos] = false;
+        int key = Byte.toUnsignedInt(cornerKeys[pos]);
+        int nw = key % 3, ne = (key / 3) % 3;
+        int sw = (key / 9) % 3, se = (key / 27) % 3;
+        domains[pos] = cache.computeIfAbsent(key,
+            k -> matchingTiles(tiles, nw, ne, sw, se));
+        return true;
+    }
+
+    private static boolean relaxBlockingNeighbors(int pos, int[] chosen, int[][] domains,
+                                                   boolean[] diagonalZone, byte[] cornerKeys,
+                                                   Map<Integer, int[]> cache, List<Tile> tiles,
+                                                   int w, int h) {
+        int x = pos % w, y = pos / w;
+        int[] neighbors = {y > 0 ? pos - w : -1, x + 1 < w ? pos + 1 : -1,
+            y + 1 < h ? pos + w : -1, x > 0 ? pos - 1 : -1};
+        int bestMask = 0, bestCount = Integer.MAX_VALUE;
+        for (int candidate : domains[pos]) {
+            Tile tile = tiles.get(candidate);
+            int blockers = 0;
+            boolean possible = true;
+            for (int side = 0; side < 4; side++) {
+                int neighbor = neighbors[side];
+                if (neighbor < 0) continue;
+                String connector = tile.connectors[side];
+                int opposite = (side + 2) % 4;
+                boolean matches = chosen[neighbor] >= 0
+                    ? connector.equals(tiles.get(chosen[neighbor]).connectors[opposite])
+                    : hasConnector(tiles, domains[neighbor], opposite, connector);
+                if (matches) continue;
+                if (!diagonalZone[neighbor]) {
+                    possible = false;
+                    break;
+                }
+                blockers |= 1 << side;
+            }
+            int count = Integer.bitCount(blockers);
+            if (possible && count > 0 && count < bestCount) {
+                bestMask = blockers;
+                bestCount = count;
+            }
+        }
+        boolean changed = false;
+        for (int side = 0; side < 4; side++) {
+            if ((bestMask & (1 << side)) != 0)
+                changed |= restoreExactDomain(neighbors[side], diagonalZone,
+                    cornerKeys, domains, cache, tiles);
+        }
+        return changed;
+    }
+
+    private static void improveRoadSymmetry(int[] chosen, int[][] domains,
+                                            List<Tile> tiles, int w, int h) {
+        for (int pass = 0; pass < 2; pass++) {
+            boolean changed = false;
+            for (int pos = 0; pos < chosen.length; pos++) {
+                if (chosen[pos] < 0 || !isRoundedRoad(tiles.get(chosen[pos]))) continue;
+                int x = pos % w, y = pos / w;
+                int[] neighbors = {y > 0 ? pos - w : -1, x + 1 < w ? pos + 1 : -1,
+                    y + 1 < h ? pos + w : -1, x > 0 ? pos - 1 : -1};
+                boolean nearDiagonal = false;
+                for (int neighbor : neighbors)
+                    if (neighbor >= 0 && chosen[neighbor] >= 0
+                        && isDiagonalRoad(tiles.get(chosen[neighbor]))) nearDiagonal = true;
+                if (!nearDiagonal) continue;
+                for (int candidate : domains[pos]) {
+                    if (!isDiagonalRoad(tiles.get(candidate))) continue;
+                    int[] replacements = {-1, -1, -1, -1};
+                    boolean possible = true;
+                    int deltaDiagonal = 1, deltaRounded = -1;
+                    for (int side = 0; side < 4; side++) {
+                        int neighbor = neighbors[side];
+                        if (neighbor < 0 || chosen[neighbor] < 0) continue;
+                        if (tiles.get(candidate).connectors[side].equals(
+                            tiles.get(chosen[neighbor]).connectors[(side + 2) % 4])) continue;
+                        int replacement = -1;
+                        for (int option : domains[neighbor]) {
+                            if (matchesNeighbors(option, neighbor, pos, candidate,
+                                chosen, tiles, w, h)) {
+                                replacement = option;
+                                break;
+                            }
+                        }
+                        if (replacement < 0) { possible = false; break; }
+                        replacements[side] = replacement;
+                        deltaDiagonal += (isDiagonalRoad(tiles.get(replacement)) ? 1 : 0)
+                            - (isDiagonalRoad(tiles.get(chosen[neighbor])) ? 1 : 0);
+                        deltaRounded += (isRoundedRoad(tiles.get(replacement)) ? 1 : 0)
+                            - (isRoundedRoad(tiles.get(chosen[neighbor])) ? 1 : 0);
+                    }
+                    if (!possible || deltaDiagonal <= 0 || deltaRounded > 0) continue;
+                    chosen[pos] = candidate;
+                    for (int side = 0; side < 4; side++)
+                        if (replacements[side] >= 0) chosen[neighbors[side]] = replacements[side];
+                    changed = true;
+                    break;
+                }
+            }
+            if (!changed) break;
+        }
+    }
+
+    private static void fillMissingCorners(int[] chosen, int[][] domains,
+                                           List<Tile> tiles, int w, int h) {
+        for (int pass = 0; pass < 4; pass++) {
+            boolean changed = false;
+            for (int pos = 0; pos < chosen.length; pos++) {
+                if (chosen[pos] >= 0) continue;
+                int x = pos % w, y = pos / w;
+                int[] neighbors = {y > 0 ? pos - w : -1, x + 1 < w ? pos + 1 : -1,
+                    y + 1 < h ? pos + w : -1, x > 0 ? pos - 1 : -1};
+                for (int preference = 0; preference < 2 && chosen[pos] < 0; preference++) {
+                    for (int candidate : domains[pos]) {
+                        if (isDiagonalRoad(tiles.get(candidate)) != (preference == 0)) continue;
+                        int[] replacements = {-1, -1, -1, -1};
+                        boolean possible = true;
+                        for (int side = 0; side < 4; side++) {
+                            int neighbor = neighbors[side];
+                            if (neighbor < 0 || chosen[neighbor] < 0) continue;
+                            if (tiles.get(candidate).connectors[side].equals(
+                                tiles.get(chosen[neighbor]).connectors[(side + 2) % 4])) continue;
+                            int replacement = -1;
+                            for (int replacementPreference = 0; replacementPreference < 2
+                                && replacement < 0; replacementPreference++) {
+                                for (int option : domains[neighbor]) {
+                                    if (isDiagonalRoad(tiles.get(option)) != (replacementPreference == 0))
+                                        continue;
+                                    if (matchesNeighbors(option, neighbor, pos, candidate,
+                                        chosen, tiles, w, h)) {
+                                        replacement = option;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (replacement < 0) { possible = false; break; }
+                            replacements[side] = replacement;
+                        }
+                        if (!possible) continue;
+                        chosen[pos] = candidate;
+                        for (int side = 0; side < 4; side++)
+                            if (replacements[side] >= 0) chosen[neighbors[side]] = replacements[side];
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            if (!changed) break;
+        }
+    }
+
+    private static void fillMissingPatches(int[] chosen, int[][] domains, int[][] initialDomains,
+                                           byte[] cornerKeys, List<Tile> tiles, int w, int h) {
+        for (int pos = 0; pos < chosen.length; pos++) {
+            if (chosen[pos] >= 0 || domains[pos].length == 0) continue;
+            int key = Byte.toUnsignedInt(cornerKeys[pos]);
+            int nw = key % 3, ne = (key / 3) % 3;
+            int sw = (key / 9) % 3, se = (key / 27) % 3;
+            if (nw == 2 || ne == 2 || sw == 2 || se == 2) continue;
+            int roads = nw + ne + sw + se;
+            if (roads != 1 && roads != 3) continue;
+            int x = pos % w, y = pos / w;
+            for (int radius = 2; radius <= 3 && chosen[pos] < 0; radius++) {
+                int left = Math.max(0, x - radius), top = Math.max(0, y - radius);
+                int right = Math.min(w - 1, x + radius), bottom = Math.min(h - 1, y + radius);
+                int patchWidth = right - left + 1, patchHeight = bottom - top + 1;
+                int[] positions = new int[patchWidth * patchHeight];
+                int[][] options = new int[positions.length][];
+                for (int py = 0; py < patchHeight; py++) for (int px = 0; px < patchWidth; px++) {
+                    int local = py * patchWidth + px;
+                    int cell = (top + py) * w + left + px;
+                    positions[local] = cell;
+                    options[local] = patchOptions(cell, chosen, domains, initialDomains, tiles);
+                }
+                int[] assigned = new int[positions.length];
+                Arrays.fill(assigned, -1);
+                int[] budget = {200_000};
+                if (searchPatch(0, assigned, positions, options, chosen, tiles,
+                    left, top, patchWidth, patchHeight, w, h, budget)) {
+                    for (int i = 0; i < positions.length; i++) chosen[positions[i]] = assigned[i];
+                }
+            }
+        }
+    }
+
+    private static int[] patchOptions(int pos, int[] chosen, int[][] domains,
+                                      int[][] initialDomains, List<Tile> tiles) {
+        List<Integer> result = new ArrayList<>();
+        if (chosen[pos] >= 0) result.add(chosen[pos]);
+        for (int preference = 0; preference < 2; preference++) {
+            for (int[] domain : new int[][] {initialDomains[pos], domains[pos]}) {
+                for (int candidate : domain) {
+                    if (isDiagonalRoad(tiles.get(candidate)) != (preference == 0)) continue;
+                    boolean duplicate = false;
+                    for (int existing : result)
+                        if (Arrays.equals(tiles.get(existing).connectors,
+                            tiles.get(candidate).connectors)) { duplicate = true; break; }
+                    if (!duplicate) result.add(candidate);
+                }
+            }
+        }
+        return result.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    private static boolean searchPatch(int local, int[] assigned, int[] positions,
+                                       int[][] options, int[] chosen, List<Tile> tiles,
+                                       int left, int top, int patchWidth, int patchHeight,
+                                       int w, int h, int[] budget) {
+        if (local == positions.length) return true;
+        if (--budget[0] < 0) return false;
+        int px = local % patchWidth, py = local / patchWidth;
+        int x = left + px, y = top + py;
+        int[] neighbors = {y > 0 ? positions[local] - w : -1,
+            x + 1 < w ? positions[local] + 1 : -1,
+            y + 1 < h ? positions[local] + w : -1,
+            x > 0 ? positions[local] - 1 : -1};
+        int[] localNeighbors = {py > 0 ? local - patchWidth : -1,
+            px + 1 < patchWidth ? local + 1 : -1,
+            py + 1 < patchHeight ? local + patchWidth : -1,
+            px > 0 ? local - 1 : -1};
+        for (int candidate : options[local]) {
+            Tile tile = tiles.get(candidate);
+            boolean compatible = true;
+            for (int side = 0; side < 4; side++) {
+                if (neighbors[side] < 0) continue;
+                int adjacent = localNeighbors[side] >= 0
+                    ? assigned[localNeighbors[side]] : chosen[neighbors[side]];
+                int opposite = (side + 2) % 4;
+                if (adjacent >= 0) {
+                    if (!tile.connectors[side].equals(tiles.get(adjacent).connectors[opposite])) {
+                        compatible = false;
+                        break;
+                    }
+                } else if (localNeighbors[side] >= 0 && !hasConnector(
+                    tiles, options[localNeighbors[side]], opposite, tile.connectors[side])) {
+                    compatible = false;
+                    break;
+                }
+            }
+            if (!compatible) continue;
+            assigned[local] = candidate;
+            if (searchPatch(local + 1, assigned, positions, options, chosen, tiles,
+                left, top, patchWidth, patchHeight, w, h, budget)) return true;
+            assigned[local] = -1;
+        }
+        return false;
+    }
+
+    private static boolean matchesNeighbors(int candidate, int pos, int changedPos,
+                                            int changedTile, int[] chosen, List<Tile> tiles,
+                                            int w, int h) {
+        int x = pos % w, y = pos / w;
+        int[] neighbors = {y > 0 ? pos - w : -1, x + 1 < w ? pos + 1 : -1,
+            y + 1 < h ? pos + w : -1, x > 0 ? pos - 1 : -1};
+        for (int side = 0; side < 4; side++) {
+            int neighbor = neighbors[side];
+            if (neighbor < 0) continue;
+            int adjacent = neighbor == changedPos ? changedTile : chosen[neighbor];
+            if (adjacent >= 0 && !tiles.get(candidate).connectors[side].equals(
+                tiles.get(adjacent).connectors[(side + 2) % 4])) return false;
+        }
+        return true;
+    }
+
+    private static boolean isDiagonalRoad(Tile tile) {
+        boolean diagonal = tile.shape.endsWith("-diagonal-corner")
+            || tile.shape.endsWith("-vertical-elbow")
+            || tile.shape.endsWith("-horizontal-elbow");
+        boolean road = false, grass = false;
+        for (int corner : tile.corners) {
+            road |= corner == 1;
+            grass |= corner == 0;
+        }
+        return diagonal && road && grass;
+    }
+
+    private static boolean isRoundedRoad(Tile tile) {
+        if (!tile.shape.endsWith("-rounded-corner")) return false;
+        boolean road = false, grass = false;
+        for (int corner : tile.corners) {
+            road |= corner == 1;
+            grass |= corner == 0;
+        }
+        return road && grass;
+    }
+
     private static String corners(int nw, int ne, int sw, int se) {
         return "[" + TERRAIN[nw] + ", " + TERRAIN[ne] + ", "
             + TERRAIN[sw] + ", " + TERRAIN[se] + "]";
@@ -176,6 +571,32 @@ final class TessellateCommand implements Callable<Integer> {
                 && t.corners[2] == sw && t.corners[3] == se) found[n++] = i;
         }
         return Arrays.copyOf(found, n);
+    }
+
+    private static int[] diagonalTiles(List<Tile> tiles, int nw, int ne, int sw, int se,
+                                       int gainMask) {
+        int[] result = new int[tiles.size()];
+        int count = 0;
+        for (int pass = 0; pass < 3; pass++) for (int i = 0; i < tiles.size(); i++) {
+            Tile tile = tiles.get(i);
+            int differences = (tile.corners[0] == nw ? 0 : 1) + (tile.corners[1] == ne ? 0 : 1)
+                + (tile.corners[2] == sw ? 0 : 1) + (tile.corners[3] == se ? 0 : 1);
+            boolean newRoadShape = tile.shape.endsWith("-diagonal-corner")
+                || tile.shape.endsWith("-vertical-elbow")
+                || tile.shape.endsWith("-horizontal-elbow");
+            boolean roadAndGrass = Arrays.stream(tile.corners).anyMatch(c -> c == 0)
+                && Arrays.stream(tile.corners).anyMatch(c -> c == 1);
+            int roadGain = (nw == 0 && tile.corners[0] == 1 ? 1 : 0)
+                | (ne == 0 && tile.corners[1] == 1 ? 2 : 0)
+                | (sw == 0 && tile.corners[2] == 1 ? 4 : 0)
+                | (se == 0 && tile.corners[3] == 1 ? 8 : 0);
+            boolean supportedGain = roadGain == 0 || (roadGain & gainMask) != 0;
+            if ((pass == 0 && newRoadShape && roadAndGrass && differences == 0)
+                || (pass == 1 && newRoadShape && roadAndGrass && differences == 1 && supportedGain)
+                || (pass == 2 && differences == 0 && !newRoadShape))
+                result[count++] = i;
+        }
+        return Arrays.copyOf(result, count);
     }
 
     private int[] solve(List<Tile> tiles, int[][] domains, int w, int h, SplittableRandom random) {
@@ -197,7 +618,8 @@ final class TessellateCommand implements Callable<Integer> {
                 if (chosen[pos] < 0) {
                     chosen[pos] = candidate;
                     compatible = 1;
-                } else if (Arrays.equals(tile.connectors, tiles.get(chosen[pos]).connectors)
+                } else if (tile.shape.equals(tiles.get(chosen[pos]).shape)
+                    && Arrays.equals(tile.connectors, tiles.get(chosen[pos]).connectors)
                     && random.nextInt(++compatible) == 0) {
                     chosen[pos] = candidate;
                 }
@@ -368,7 +790,7 @@ final class TessellateCommand implements Callable<Integer> {
         return rows.toArray(new int[0][]);
     }
 
-    private record Tile(int index, int[] corners, String[] connectors) {}
+    private record Tile(int index, String shape, int[] corners, String[] connectors) {}
 
     private static List<Tile> readTiles(Path path) throws IOException {
         List<Tile> tiles = new ArrayList<>();
@@ -401,7 +823,7 @@ final class TessellateCommand implements Callable<Integer> {
                     ? new String[] {connectors.get(0), connectors.get(0), connectors.get(0), connectors.get(0)}
                     : connectors.toArray(new String[0]);
                 for (String edge : edges) if (edge.isBlank()) throw new IOException("Invalid tile metadata: blank connector");
-                tiles.add(new Tile(index, corners, edges));
+                tiles.add(new Tile(index, shape, corners, edges));
             }
             if (tiles.isEmpty() || parser.nextToken() != null) throw new IOException("Invalid tile metadata: expected nonempty array only");
         }
@@ -446,6 +868,14 @@ final class TessellateCommand implements Callable<Integer> {
             case "top-right-big-rounded-corner" -> new int[] {a, b, a, a};
             case "bottom-left-big-rounded-corner" -> new int[] {a, a, b, a};
             case "bottom-right-big-rounded-corner" -> new int[] {a, a, a, b};
+            case "top-left-vertical-elbow", "top-left-horizontal-elbow", "top-left-diagonal-corner"
+                -> new int[] {b, a, a, a};
+            case "top-right-vertical-elbow", "top-right-horizontal-elbow", "top-right-diagonal-corner"
+                -> new int[] {a, b, a, a};
+            case "bottom-left-vertical-elbow", "bottom-left-horizontal-elbow", "bottom-left-diagonal-corner"
+                -> new int[] {a, a, b, a};
+            case "bottom-right-vertical-elbow", "bottom-right-horizontal-elbow", "bottom-right-diagonal-corner"
+                -> new int[] {a, a, a, b};
             default -> throw new IOException("Invalid tile metadata: unknown shape " + shape);
         };
     }
