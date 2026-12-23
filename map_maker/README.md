@@ -210,7 +210,7 @@ bite taken out of it first.
 `shape: top-left-big-rounded-corner`
 `shape: top-right-big-rounded-corner`
 
-#### Vertical Elbows
+#### Vertical Concave Elbows
 
 A tile that transitions from a vertical tile to a diagonal tile.
 When specifying the terrains specify the terrain that is having the
@@ -227,7 +227,7 @@ bite taken out of it first.
 `shape: bottom-left-vertical-concave-elbow'
 `shape: bottom-right-vertical-concave-elbow'
 
-#### Horizontal Elbows
+#### Horizontal Concave Elbows
 
 A tile that transitions from a horizontal tile to a diagonal tile.
 When specifying the terrains specify the terrain that is having the
@@ -244,7 +244,41 @@ bite taken out of it first.
 `shape: bottom-left-horizontal-concave-elbow'
 `shape: bottom-right-horizontal-concave-elbow'
 
-#### Diagonal corner
+#### Vertical Convex Elbows
+
+A tile that transitions from a vertical tile to a diagonal tile.
+When specifying the terrains specify the terrain that is having the
+bite taken out of it first.
+
+`shape: top-left-vertical-convex-elbow'
+
+    ⢕⢕⢀⣿
+    ⢕⢕⣴⣿
+    ⢕⢕⣿⣿
+    ⢕⢕⣿⣿
+    
+`shape: top-right-vertical-convex-elbow'
+`shape: bottom-left-vertical-convex-elbow'
+`shape: bottom-right-vertical-convex-elbow'
+
+#### Horizontal Convex Elbows
+
+A tile that transitions from a horizontal tile to a diagonal tile.
+When specifying the terrains specify the terrain that is having the
+bite taken out of it first.
+
+`shape: top-left-horizontal-convex-elbow'
+
+    ⢕⢕⢕⢕
+    ⢕⢕⢕⢕
+    ⢀⣴⣿⣿
+    ⣿⣿⣿⣿
+ 
+`shape: top-right-horizontal-convex-elbow'
+`shape: bottom-left-horizontal-convex-elbow'
+`shape: bottom-right-horizontal-convex-elbow'
+
+#### Diagonal Corners
 
 When specifying the terrains specify the terrain that is having the
 bite taken out of it first.

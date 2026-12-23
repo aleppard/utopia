@@ -122,6 +122,7 @@ final class TessellateCommand implements Callable<Integer> {
                     }
                 }
         }
+        int[] trimmedRoads = source.clone();
         boolean[] roadFill = new boolean[source.length];
         int sourceWidth = height.width(), sourceHeight = height.height();
         for (int y = 0; y + 1 < sourceHeight; y++) for (int x = 0; x + 1 < sourceWidth; x++) {
@@ -144,6 +145,11 @@ final class TessellateCommand implements Callable<Integer> {
             if (!touchesWater(source, sourceWidth, sourceHeight, fill)) roadFill[fill] = true;
         }
         for (int i = 0; i < source.length; i++) if (roadFill[i]) source[i] = 1;
+        // A road that ends on a single diagonal source cell tapers to a point.
+        // Complete its final 2x2 block so the far edge is a straight cap.
+        squareDiagonalRoadEnds(source, trimmedRoads, sourceWidth, sourceHeight);
+        simplifyRoadGeometry(source, sourceWidth, sourceHeight);
+        repairRoadCheckerboards(source, sourceWidth, sourceHeight);
         // Shoreline trimming can leave a lone road pixel. Four rounded tiles
         // around it would render as a disconnected square of road.
         int[] connectedRoads = source.clone();
@@ -220,6 +226,10 @@ final class TessellateCommand implements Callable<Integer> {
         improveRoadSymmetry(chosen, domains, tiles, w, h);
         fillMissingCorners(chosen, domains, tiles, w, h);
         fillMissingPatches(chosen, domains, initialDomains, cornerKeys, tiles, w, h);
+        smoothDiagonalJoins(chosen, domains, initialDomains, tiles, w, h);
+        extendDiagonalJoins(chosen, domains, initialDomains, tiles, w, h);
+        removeStraightRoadNicks(chosen, tiles, w, h);
+        removeConvexRoadBumps(chosen, tiles, w, h);
         Path parent = json.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
         int missing = writeMissingLog(missingLog, domains, cornerKeys, chosen, w, h);
@@ -228,6 +238,119 @@ final class TessellateCommand implements Callable<Integer> {
         spec.commandLine().getOut().printf("Seed: %d%nTiles JSON: %s%nPNG: %s%nMissing tiles: %d%nMissing tile log: %s%n",
                                            effectiveSeed, json, png, missing, missingLog);
         return CommandLine.ExitCode.OK;
+    }
+
+    static void squareDiagonalRoadEnds(int[] source, int[] trimmedRoads, int width, int height) {
+        boolean[] endFill = new boolean[source.length];
+        for (int y = 1; y + 1 < height; y++) for (int x = 1; x + 1 < width; x++) {
+            int pos = y * width + x;
+            if (trimmedRoads[pos] != 1) continue;
+            int cardinal = (trimmedRoads[pos - 1] == 1 ? 1 : 0)
+                + (trimmedRoads[pos + 1] == 1 ? 1 : 0)
+                + (trimmedRoads[pos - width] == 1 ? 1 : 0)
+                + (trimmedRoads[pos + width] == 1 ? 1 : 0);
+            if (cardinal != 0) continue;
+            int diagonal = 0, dx = 0, dy = 0;
+            for (int yy = -1; yy <= 1; yy += 2) for (int xx = -1; xx <= 1; xx += 2)
+                if (trimmedRoads[pos + yy * width + xx] == 1) {
+                    diagonal++;
+                    dx = xx;
+                    dy = yy;
+                }
+            if (diagonal != 1) continue;
+            int horizontal = pos + dx, vertical = pos + dy * width;
+            if (source[horizontal] != 2 && source[vertical] != 2
+                && !touchesWater(source, width, height, horizontal)
+                && !touchesWater(source, width, height, vertical)) {
+                endFill[horizontal] = true;
+                endFill[vertical] = true;
+            }
+        }
+        for (int i = 0; i < source.length; i++) if (endFill[i]) source[i] = 1;
+    }
+
+    static void simplifyRoadGeometry(int[] source, int width, int height) {
+        int[] original = source.clone();
+        for (int y = 1; y + 1 < height; y++) for (int x = 1; x + 1 < width; x++) {
+            int pos = y * width + x;
+            if (original[pos] != 0 || touchesWater(original, width, height, pos)) continue;
+            int neighbors = (original[pos - 1] == 1 ? 1 : 0)
+                + (original[pos + 1] == 1 ? 1 : 0)
+                + (original[pos - width] == 1 ? 1 : 0)
+                + (original[pos + width] == 1 ? 1 : 0);
+            if (neighbors >= 3) source[pos] = 1;
+        }
+        trimStraightRoadLeadIns(source, width, height);
+    }
+
+    private static void trimStraightRoadLeadIns(int[] source, int width, int height) {
+        int[] original = source.clone();
+        for (int y = 2; y + 2 < height; y++) for (int x = 2; x + 2 < width; x++) {
+            int pos = y * width + x;
+            if (original[pos] != 1 || touchesWater(original, width, height, pos)) continue;
+            boolean trim = false;
+            for (int horizontal : new int[] {-1, 1}) {
+                if (original[pos - horizontal] == 1 || original[pos + horizontal] != 1
+                    || !hasRoadRun(original, width, pos + horizontal, 1)) continue;
+                for (int vertical : new int[] {-1, 1})
+                    if (original[pos + vertical * width] == 1
+                        && original[pos + horizontal + vertical * width] == 1
+                        && original[pos - vertical * width] != 1) trim = true;
+            }
+            for (int vertical : new int[] {-1, 1}) {
+                if (original[pos - vertical * width] == 1 || original[pos + vertical * width] != 1
+                    || !hasRoadRun(original, width, pos + vertical * width, width)) continue;
+                for (int horizontal : new int[] {-1, 1})
+                    if (original[pos + horizontal] == 1
+                        && original[pos + horizontal + vertical * width] == 1
+                        && original[pos - horizontal] != 1) trim = true;
+            }
+            if (trim && !createsRoadCheckerboard(original, width, pos)) source[pos] = 0;
+        }
+    }
+
+    private static boolean createsRoadCheckerboard(int[] source, int width, int removed) {
+        for (int dy = -1; dy <= 0; dy++) for (int dx = -1; dx <= 0; dx++) {
+            int northwest = removed + dy * width + dx;
+            int nw = northwest == removed ? 0 : source[northwest];
+            int ne = northwest + 1 == removed ? 0 : source[northwest + 1];
+            int sw = northwest + width == removed ? 0 : source[northwest + width];
+            int se = northwest + width + 1 == removed ? 0 : source[northwest + width + 1];
+            if ((nw == 1 && se == 1 && ne == 0 && sw == 0)
+                || (ne == 1 && sw == 1 && nw == 0 && se == 0)) return true;
+        }
+        return false;
+    }
+
+    private static void repairRoadCheckerboards(int[] source, int width, int height) {
+        int[] original = source.clone();
+        boolean[] fill = new boolean[source.length];
+        for (int y = 0; y + 1 < height; y++) for (int x = 0; x + 1 < width; x++) {
+            int nw = y * width + x, ne = nw + 1, sw = nw + width, se = sw + 1;
+            int candidate = -1;
+            if (original[nw] == 1 && original[se] == 1
+                && original[ne] == 0 && original[sw] == 0) candidate = sw;
+            else if (original[ne] == 1 && original[sw] == 1
+                && original[nw] == 0 && original[se] == 0) candidate = se;
+            if (candidate >= 0 && !touchesWater(original, width, height, candidate))
+                fill[candidate] = true;
+        }
+        for (int i = 0; i < source.length; i++) if (fill[i]) source[i] = 1;
+    }
+
+    private static boolean hasRoadRun(int[] source, int width, int pos, int step) {
+        if (source[pos] != 1) return false;
+        int x = pos % width, y = pos / width, length = 1;
+        for (int direction : new int[] {-1, 1}) {
+            for (int distance = 1; distance <= 3; distance++) {
+                int nx = x + (step == 1 ? direction * distance : 0);
+                int ny = y + (step == width ? direction * distance : 0);
+                if (nx < 0 || ny < 0 || nx >= width || ny >= source.length / width
+                    || source[pos + direction * distance * step] != 1) break;
+                length++;
+            }
+        }
+        return length >= 4;
     }
 
     private int inferSize(BufferedImage sheet, int maxIndex) {
@@ -433,38 +556,256 @@ final class TessellateCommand implements Callable<Integer> {
             if (nw == 2 || ne == 2 || sw == 2 || se == 2) continue;
             int roads = nw + ne + sw + se;
             if (roads != 1 && roads != 3) continue;
+            for (int radius = 2; radius <= 3 && chosen[pos] < 0; radius++)
+                tryPatch(pos, radius, false, chosen, domains, initialDomains, tiles, w, h);
+        }
+    }
+
+    private static void smoothDiagonalJoins(int[] chosen, int[][] domains,
+                                            int[][] initialDomains, List<Tile> tiles,
+                                            int w, int h) {
+        for (int pass = 0; pass < 2; pass++) {
+            boolean changed = false;
+            for (int pos = 0; pos < chosen.length; pos++) {
+                if (chosen[pos] < 0 || !isRoundedRoad(tiles.get(chosen[pos]))) continue;
+                int x = pos % w, y = pos / w;
+                boolean nearConvex = false, nearStraight = false, nearDiagonal = false;
+                for (int dy = -2; dy <= 2; dy++)
+                    for (int dx = -2; dx <= 2; dx++) {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && ny >= 0 && nx < w && ny < h) {
+                            int nearby = chosen[ny * w + nx];
+                            if (nearby >= 0) {
+                                Tile tile = tiles.get(nearby);
+                                if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+                                    nearConvex |= tile.shape.endsWith("-convex-elbow");
+                                    nearStraight |= isStraightRoad(tile);
+                                }
+                                nearDiagonal |= tile.shape.endsWith("-diagonal-corner")
+                                    || tile.shape.endsWith("-concave-elbow");
+                            }
+                        }
+                    }
+                if (!nearDiagonal && !nearConvex) continue;
+                if (tryPatch(pos, 2, true, chosen, domains, initialDomains, tiles, w, h)
+                    || tryPatch(pos, 3, true, chosen, domains, initialDomains, tiles, w, h)
+                    || tryPatch(pos, 4, true, chosen, domains, initialDomains, tiles, w, h)
+                    || tryPatch(pos, 5, true, chosen, domains, initialDomains, tiles, w, h))
+                    changed = true;
+            }
+            if (!changed) break;
+        }
+    }
+
+    private static void extendDiagonalJoins(int[] chosen, int[][] domains,
+                                            int[][] initialDomains, List<Tile> tiles,
+                                            int w, int h) {
+        int[] initial = chosen.clone();
+        for (int pos = 0; pos < chosen.length; pos++) {
+            int selected = initial[pos];
+            if (selected < 0 || !isStraightRoad(tiles.get(selected))) continue;
             int x = pos % w, y = pos / w;
-            for (int radius = 2; radius <= 3 && chosen[pos] < 0; radius++) {
-                int left = Math.max(0, x - radius), top = Math.max(0, y - radius);
-                int right = Math.min(w - 1, x + radius), bottom = Math.min(h - 1, y + radius);
-                int patchWidth = right - left + 1, patchHeight = bottom - top + 1;
-                int[] positions = new int[patchWidth * patchHeight];
-                int[][] options = new int[positions.length][];
-                for (int py = 0; py < patchHeight; py++) for (int px = 0; px < patchWidth; px++) {
-                    int local = py * patchWidth + px;
-                    int cell = (top + py) * w + left + px;
-                    positions[local] = cell;
-                    options[local] = patchOptions(cell, chosen, domains, initialDomains, tiles);
+            boolean nearConvex = false, nearDiagonal = false;
+            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) {
+                int nx = x + dx, ny = y + dy;
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                int neighbor = initial[ny * w + nx];
+                if (neighbor < 0) continue;
+                String shape = tiles.get(neighbor).shape;
+                if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1
+                    && shape.endsWith("-convex-elbow")) nearConvex = true;
+                if (shape.endsWith("-diagonal-corner") || shape.endsWith("-concave-elbow"))
+                    nearDiagonal = true;
+            }
+            if (!nearConvex || !nearDiagonal || chosen[pos] != selected) continue;
+            if (tryPatch(pos, 2, true, chosen, domains, initialDomains, tiles, w, h)) continue;
+            tryPatch(pos, 3, true, chosen, domains, initialDomains, tiles, w, h);
+        }
+    }
+
+    private static void removeStraightRoadNicks(int[] chosen, List<Tile> tiles, int w, int h) {
+        for (int y = 0; y < h; y++) for (int x = 0; x + 1 < w; x++) {
+            int leftIndex = chosen[y * w + x], rightIndex = chosen[y * w + x + 1];
+            if (leftIndex < 0 || rightIndex < 0) continue;
+            Tile left = tiles.get(leftIndex), right = tiles.get(rightIndex);
+            if (!left.shape.endsWith("-horizontal-convex-elbow")
+                || !right.shape.endsWith("-horizontal-convex-elbow")
+                || !left.connectors[1].equals(right.connectors[3])) continue;
+            for (int candidate = 0; candidate < tiles.size(); candidate++) {
+                Tile straight = tiles.get(candidate);
+                if (!straight.shape.equals("horizontal")) continue;
+                if (left.connectors[0].equals(straight.connectors[0])
+                    && right.connectors[0].equals(straight.connectors[0])
+                    && left.connectors[2].equals(straight.connectors[2])
+                    && right.connectors[2].equals(straight.connectors[2])
+                    && left.connectors[3].equals(straight.connectors[3])
+                    && right.connectors[1].equals(straight.connectors[1])
+                    && !left.connectors[1].equals(straight.connectors[1])) {
+                    chosen[y * w + x] = candidate;
+                    chosen[y * w + x + 1] = candidate;
+                    break;
                 }
-                int[] assigned = new int[positions.length];
-                Arrays.fill(assigned, -1);
-                int[] budget = {200_000};
-                if (searchPatch(0, assigned, positions, options, chosen, tiles,
-                    left, top, patchWidth, patchHeight, w, h, budget)) {
-                    for (int i = 0; i < positions.length; i++) chosen[positions[i]] = assigned[i];
+            }
+        }
+        for (int y = 0; y + 1 < h; y++) for (int x = 0; x < w; x++) {
+            int topIndex = chosen[y * w + x], bottomIndex = chosen[(y + 1) * w + x];
+            if (topIndex < 0 || bottomIndex < 0) continue;
+            Tile top = tiles.get(topIndex), bottom = tiles.get(bottomIndex);
+            if (!top.shape.endsWith("-vertical-convex-elbow")
+                || !bottom.shape.endsWith("-vertical-convex-elbow")
+                || !top.connectors[2].equals(bottom.connectors[0])) continue;
+            for (int candidate = 0; candidate < tiles.size(); candidate++) {
+                Tile straight = tiles.get(candidate);
+                if (!straight.shape.equals("vertical")) continue;
+                if (top.connectors[1].equals(straight.connectors[1])
+                    && bottom.connectors[1].equals(straight.connectors[1])
+                    && top.connectors[3].equals(straight.connectors[3])
+                    && bottom.connectors[3].equals(straight.connectors[3])
+                    && top.connectors[0].equals(straight.connectors[0])
+                    && bottom.connectors[2].equals(straight.connectors[2])
+                    && !top.connectors[2].equals(straight.connectors[2])) {
+                    chosen[y * w + x] = candidate;
+                    chosen[(y + 1) * w + x] = candidate;
+                    break;
+                }
+            }
+        }
+        // A nick can also have one or two straight tiles between its elbows.
+        // Replace the entire run only when every outside connector remains
+        // identical, so adjacent tiles still fit.
+        for (int axis = 0; axis < 2; axis++) {
+            int length = axis == 0 ? w : h, lanes = axis == 0 ? h : w;
+            for (int lane = 0; lane < lanes; lane++) for (int start = 0; start < length; start++)
+                for (int run = 3; run <= 4 && start + run <= length; run++) {
+                    int first = axis == 0 ? lane * w + start : start * w + lane;
+                    int last = first + (run - 1) * (axis == 0 ? 1 : w);
+                    if (chosen[first] < 0 || chosen[last] < 0) continue;
+                    String elbowSuffix = axis == 0 ? "-horizontal-convex-elbow" : "-vertical-convex-elbow";
+                    if (!tiles.get(chosen[first]).shape.endsWith(elbowSuffix)
+                        || !tiles.get(chosen[last]).shape.endsWith(elbowSuffix)) continue;
+                    int along = axis == 0 ? 1 : 2, opposite = axis == 0 ? 3 : 0;
+                    int sideA = axis == 0 ? 0 : 3, sideB = axis == 0 ? 2 : 1;
+                    for (int candidate = 0; candidate < tiles.size(); candidate++) {
+                        Tile straight = tiles.get(candidate);
+                        if (!straight.shape.equals(axis == 0 ? "horizontal" : "vertical")) continue;
+                        if (!tiles.get(chosen[first]).connectors[opposite].equals(straight.connectors[opposite])
+                            || !tiles.get(chosen[last]).connectors[along].equals(straight.connectors[along]))
+                            continue;
+                        boolean fits = true;
+                        for (int offset = 0; offset < run; offset++) {
+                            int pos = first + offset * (axis == 0 ? 1 : w);
+                            if (chosen[pos] < 0 || !tiles.get(chosen[pos]).connectors[sideA].equals(straight.connectors[sideA])
+                                || !tiles.get(chosen[pos]).connectors[sideB].equals(straight.connectors[sideB])) {
+                                fits = false;
+                                break;
+                            }
+                        }
+                        if (!fits) continue;
+                        for (int offset = 0; offset < run; offset++)
+                            chosen[first + offset * (axis == 0 ? 1 : w)] = candidate;
+                        break;
+                    }
+                }
+        }
+    }
+
+    static void removeConvexRoadBumps(int[] chosen, List<Tile> tiles, int w, int h) {
+        for (int axis = 0; axis < 2; axis++) {
+            int lanes = axis == 0 ? h : w, length = axis == 0 ? w : h;
+            int step = axis == 0 ? 1 : w;
+            int forward = axis == 0 ? 1 : 2, back = axis == 0 ? 3 : 0;
+            int sideA = axis == 0 ? 0 : 3, sideB = axis == 0 ? 2 : 1;
+            String straightShape = axis == 0 ? "horizontal" : "vertical";
+            String convexSuffix = axis == 0 ? "-horizontal-convex-elbow" : "-vertical-convex-elbow";
+            for (int lane = 0; lane < lanes; lane++) for (int start = 0; start + 3 < length; start++) {
+                int first = axis == 0 ? lane * w + start : start * w + lane;
+                int second = first + step, third = second + step, last = third + step;
+                if (chosen[first] < 0 || chosen[second] < 0
+                    || chosen[third] < 0 || chosen[last] < 0) continue;
+                int[] positions = {first, second, third, last};
+                Tile[] old = new Tile[4];
+                for (int i = 0; i < 4; i++) old[i] = tiles.get(chosen[positions[i]]);
+                if (!old[1].shape.endsWith(convexSuffix) || !old[2].shape.endsWith(convexSuffix))
+                    continue;
+                boolean replaced = false;
+                for (int middle = 0; middle < tiles.size() && !replaced; middle++) {
+                    Tile straight = tiles.get(middle);
+                    if (!straight.shape.equals(straightShape)
+                        || !straight.connectors[forward].equals(straight.connectors[back])) continue;
+                    boolean sidesFit = true;
+                    for (int i = 1; i <= 2; i++)
+                        sidesFit &= old[i].connectors[sideA].equals(straight.connectors[sideA])
+                            && old[i].connectors[sideB].equals(straight.connectors[sideB]);
+                    if (!sidesFit) continue;
+                    for (int leading = 0; leading < tiles.size() && !replaced; leading++) {
+                        Tile a = tiles.get(leading);
+                        if (!isDiagonalRoad(a) || a.shape.endsWith("-convex-elbow")
+                            || !a.connectors[back].equals(old[0].connectors[back])
+                            || !a.connectors[forward].equals(straight.connectors[back])
+                            || !a.connectors[sideA].equals(old[0].connectors[sideA])
+                            || !a.connectors[sideB].equals(old[0].connectors[sideB])) continue;
+                        for (int trailing = 0; trailing < tiles.size(); trailing++) {
+                            Tile b = tiles.get(trailing);
+                            if (!isDiagonalRoad(b) || b.shape.endsWith("-convex-elbow")
+                                || !b.connectors[back].equals(straight.connectors[forward])
+                                || !b.connectors[forward].equals(old[3].connectors[forward])
+                                || !b.connectors[sideA].equals(old[3].connectors[sideA])
+                                || !b.connectors[sideB].equals(old[3].connectors[sideB])) continue;
+                            chosen[positions[0]] = leading;
+                            chosen[positions[1]] = middle;
+                            chosen[positions[2]] = middle;
+                            chosen[positions[3]] = trailing;
+                            replaced = true;
+                            break;
+                        }
+                    }
                 }
             }
         }
     }
 
+    private static boolean tryPatch(int target, int radius, boolean smoothJoin,
+                                    int[] chosen, int[][] domains, int[][] initialDomains,
+                                    List<Tile> tiles, int w, int h) {
+        int x = target % w, y = target / w;
+        int left = Math.max(0, x - radius), top = Math.max(0, y - radius);
+        int right = Math.min(w - 1, x + radius), bottom = Math.min(h - 1, y + radius);
+        int patchWidth = right - left + 1, patchHeight = bottom - top + 1;
+        int[] positions = new int[patchWidth * patchHeight];
+        int[][] options = new int[positions.length][];
+        for (int py = 0; py < patchHeight; py++) for (int px = 0; px < patchWidth; px++) {
+            int local = py * patchWidth + px;
+            int cell = (top + py) * w + left + px;
+            positions[local] = cell;
+            options[local] = patchOptions(cell, chosen, domains, initialDomains,
+                tiles, smoothJoin && cell == target);
+        }
+        int[] assigned = new int[positions.length];
+        Arrays.fill(assigned, -1);
+        int[] budget = {smoothJoin ? 100_000 : 200_000};
+        boolean roundedTarget = smoothJoin && isRoundedRoad(tiles.get(chosen[target]));
+        if (!searchPatch(0, assigned, positions, options, chosen, tiles,
+            left, top, patchWidth, patchHeight, w, h, budget, smoothJoin,
+            roundedTarget)) return false;
+        for (int i = 0; i < positions.length; i++) chosen[positions[i]] = assigned[i];
+        return true;
+    }
+
     private static int[] patchOptions(int pos, int[] chosen, int[][] domains,
-                                      int[][] initialDomains, List<Tile> tiles) {
+                                      int[][] initialDomains, List<Tile> tiles,
+                                      boolean smoothTarget) {
         List<Integer> result = new ArrayList<>();
-        if (chosen[pos] >= 0) result.add(chosen[pos]);
-        for (int preference = 0; preference < 2; preference++) {
+        if (chosen[pos] >= 0 && !smoothTarget) result.add(chosen[pos]);
+        for (int preference = 0; preference < (smoothTarget ? 2 : 3); preference++) {
             for (int[] domain : new int[][] {initialDomains[pos], domains[pos]}) {
                 for (int candidate : domain) {
-                    if (isDiagonalRoad(tiles.get(candidate)) != (preference == 0)) continue;
+                    Tile tile = tiles.get(candidate);
+                    boolean convex = tile.shape.endsWith("-convex-elbow");
+                    boolean wanted = smoothTarget
+                        ? (preference == 0 ? convex : isDiagonalRoad(tile) && !convex)
+                        : (preference == 0 ? convex : preference == 1
+                            ? isDiagonalRoad(tile) && !convex : !isDiagonalRoad(tile));
+                    if (!wanted) continue;
                     boolean duplicate = false;
                     for (int existing : result)
                         if (Arrays.equals(tiles.get(existing).connectors,
@@ -479,8 +820,28 @@ final class TessellateCommand implements Callable<Integer> {
     private static boolean searchPatch(int local, int[] assigned, int[] positions,
                                        int[][] options, int[] chosen, List<Tile> tiles,
                                        int left, int top, int patchWidth, int patchHeight,
-                                       int w, int h, int[] budget) {
-        if (local == positions.length) return true;
+                                       int w, int h, int[] budget, boolean smoothJoin,
+                                       boolean roundedTarget) {
+        if (local == positions.length) {
+            if (!smoothJoin) return true;
+            int beforeRounded = 0, afterRounded = 0;
+            int beforeDiagonal = 0, afterDiagonal = 0;
+            int beforeConvex = 0, afterConvex = 0;
+            for (int i = 0; i < positions.length; i++) {
+                int previous = chosen[positions[i]], current = assigned[i];
+                if (previous >= 0) {
+                    beforeRounded += isRoundedRoad(tiles.get(previous)) ? 1 : 0;
+                    beforeDiagonal += isDiagonalRoad(tiles.get(previous)) ? 1 : 0;
+                    beforeConvex += tiles.get(previous).shape.endsWith("-convex-elbow") ? 1 : 0;
+                }
+                afterRounded += isRoundedRoad(tiles.get(current)) ? 1 : 0;
+                afterDiagonal += isDiagonalRoad(tiles.get(current)) ? 1 : 0;
+                afterConvex += tiles.get(current).shape.endsWith("-convex-elbow") ? 1 : 0;
+            }
+            return (roundedTarget ? afterRounded < beforeRounded
+                    : afterRounded <= beforeRounded && afterDiagonal > beforeDiagonal)
+                && afterDiagonal >= beforeDiagonal && afterConvex >= beforeConvex;
+        }
         if (--budget[0] < 0) return false;
         int px = local % patchWidth, py = local / patchWidth;
         int x = left + px, y = top + py;
@@ -514,7 +875,8 @@ final class TessellateCommand implements Callable<Integer> {
             if (!compatible) continue;
             assigned[local] = candidate;
             if (searchPatch(local + 1, assigned, positions, options, chosen, tiles,
-                left, top, patchWidth, patchHeight, w, h, budget)) return true;
+                left, top, patchWidth, patchHeight, w, h, budget, smoothJoin,
+                roundedTarget)) return true;
             assigned[local] = -1;
         }
         return false;
@@ -538,14 +900,24 @@ final class TessellateCommand implements Callable<Integer> {
 
     private static boolean isDiagonalRoad(Tile tile) {
         boolean diagonal = tile.shape.endsWith("-diagonal-corner")
-            || tile.shape.endsWith("-vertical-concave-elbow")
-            || tile.shape.endsWith("-horizontal-concave-elbow");
+            || tile.shape.endsWith("-concave-elbow")
+            || tile.shape.endsWith("-convex-elbow");
         boolean road = false, grass = false;
         for (int corner : tile.corners) {
             road |= corner == 1;
             grass |= corner == 0;
         }
         return diagonal && road && grass;
+    }
+
+    private static boolean isStraightRoad(Tile tile) {
+        if (!tile.shape.equals("horizontal") && !tile.shape.equals("vertical")) return false;
+        boolean road = false, grass = false;
+        for (int corner : tile.corners) {
+            road |= corner == 1;
+            grass |= corner == 0;
+        }
+        return road && grass;
     }
 
     private static boolean isRoundedRoad(Tile tile) {
@@ -573,8 +945,10 @@ final class TessellateCommand implements Callable<Integer> {
         return Arrays.copyOf(found, n);
     }
 
-    private static int[] diagonalTiles(List<Tile> tiles, int nw, int ne, int sw, int se,
-                                       int gainMask) {
+    static int[] diagonalTiles(List<Tile> tiles, int nw, int ne, int sw, int se,
+                               int gainMask) {
+        if (nw == 1 && ne == 1 && sw == 1 && se == 1)
+            return matchingTiles(tiles, nw, ne, sw, se);
         int[] result = new int[tiles.size()];
         int count = 0;
         for (int pass = 0; pass < 3; pass++) for (int i = 0; i < tiles.size(); i++) {
@@ -582,8 +956,8 @@ final class TessellateCommand implements Callable<Integer> {
             int differences = (tile.corners[0] == nw ? 0 : 1) + (tile.corners[1] == ne ? 0 : 1)
                 + (tile.corners[2] == sw ? 0 : 1) + (tile.corners[3] == se ? 0 : 1);
             boolean newRoadShape = tile.shape.endsWith("-diagonal-corner")
-                || tile.shape.endsWith("-vertical-concave-elbow")
-                || tile.shape.endsWith("-horizontal-concave-elbow");
+                || tile.shape.endsWith("-concave-elbow")
+                || tile.shape.endsWith("-convex-elbow");
             boolean roadAndGrass = Arrays.stream(tile.corners).anyMatch(c -> c == 0)
                 && Arrays.stream(tile.corners).anyMatch(c -> c == 1);
             int roadGain = (nw == 0 && tile.corners[0] == 1 ? 1 : 0)
@@ -790,7 +1164,7 @@ final class TessellateCommand implements Callable<Integer> {
         return rows.toArray(new int[0][]);
     }
 
-    private record Tile(int index, String shape, int[] corners, String[] connectors) {}
+    static record Tile(int index, String shape, int[] corners, String[] connectors) {}
 
     private static List<Tile> readTiles(Path path) throws IOException {
         List<Tile> tiles = new ArrayList<>();
@@ -858,6 +1232,12 @@ final class TessellateCommand implements Callable<Integer> {
             case "solid" -> new int[] {a, a, a, a};
             case "horizontal" -> new int[] {a, a, b, b};
             case "vertical" -> new int[] {a, b, a, b};
+            case "top-left-horizontal-convex-elbow", "top-right-horizontal-convex-elbow",
+                 "bottom-left-horizontal-convex-elbow", "bottom-right-horizontal-convex-elbow"
+                -> new int[] {a, a, b, b};
+            case "top-left-vertical-convex-elbow", "top-right-vertical-convex-elbow",
+                 "bottom-left-vertical-convex-elbow", "bottom-right-vertical-convex-elbow"
+                -> new int[] {a, b, a, b};
             case "top-left-small-rounded-corner" -> new int[] {b, a, a, a};
             case "top-right-small-rounded-corner" -> new int[] {a, b, a, a};
             case "bottom-left-small-rounded-corner" -> new int[] {a, a, b, a};

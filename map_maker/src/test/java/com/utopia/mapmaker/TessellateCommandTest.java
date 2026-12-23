@@ -211,6 +211,40 @@ public class TessellateCommandTest {
         assertTrue(Files.readString(Path.of(output + ".json")).contains("[4, 2, 0]"));
     }
 
+    @Test public void replacesPairedConvexElbowsWithStraightRoad() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), metadata = dir.resolve("tiles.json");
+        Path sheet = dir.resolve("tiles.png"), output = dir.resolve("straight");
+        Files.writeString(height, "[[0.5,0.5],[0.5,0.5]]");
+        Files.writeString(water, "[[1,1],[1,1]]");
+        Files.writeString(metadata, """
+            [{"index":0,"terrain":"grass","shape":"solid","connectors":"grass"},
+             {"index":1,"terrain":"road","shape":"solid","connectors":"road"},
+             {"index":2,"terrain":["grass","road"],"shape":"top-right-horizontal-convex-elbow",
+              "connectors":["grass","grass2-road","road","grass-2road"]},
+             {"index":3,"terrain":["grass","road"],"shape":"top-left-horizontal-convex-elbow",
+              "connectors":["grass","grass-2road","road","grass2-road"]},
+             {"index":4,"terrain":["grass","road"],"shape":"horizontal",
+              "connectors":["grass","grass-2road","road","grass-2road"]},
+             {"index":5,"terrain":["grass","road"],"shape":"bottom-left-vertical-convex-elbow",
+              "connectors":["grass|2road","road","grass2|road","grass"]},
+             {"index":6,"terrain":["grass","road"],"shape":"top-left-vertical-convex-elbow",
+              "connectors":["grass2|road","road","grass|2road","grass"]},
+             {"index":7,"terrain":["grass","road"],"shape":"vertical",
+              "connectors":["grass|2road","road","grass|2road","grass"]}]
+            """);
+        ImageIO.write(new BufferedImage(8, 1, BufferedImage.TYPE_INT_RGB), "png", sheet.toFile());
+        Files.writeString(roads, "[[0,0],[1,1]]");
+        assertEquals(0, run(height, water, roads, metadata, sheet, output, "--seed=42"));
+        assertEquals("[\n  [4, 4],\n  [1, 1]\n]\n",
+            Files.readString(Path.of(output + ".json")));
+        Files.writeString(roads, "[[0,1],[0,1]]");
+        assertEquals(0, run(height, water, roads, metadata, sheet, output, "--seed=42"));
+        assertEquals("[\n  [7, 1],\n  [7, 1]\n]\n",
+            Files.readString(Path.of(output + ".json")));
+    }
+
     @Test public void variesEquivalentGrassTilesAndReproducesSeed() throws Exception {
         Path dir = temp.getRoot().toPath();
         Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
@@ -236,6 +270,65 @@ public class TessellateCommandTest {
         assertTrue(result.contains("2"));
         assertEquals(0, run(height, water, roads, metadata, sheet, output, "--seed=42"));
         assertArrayEquals(first, Files.readAllBytes(Path.of(output + ".json")));
+    }
+
+    @Test public void squaresDiagonalRoadEndWithoutCrossingWater() {
+        int[] road = new int[25];
+        road[2 + 2 * 5] = 1;
+        road[3 + 3 * 5] = 1;
+        int[] source = road.clone();
+        TessellateCommand.squareDiagonalRoadEnds(source, road, 5, 5);
+        assertEquals(1, source[2 + 3 * 5]);
+        assertEquals(1, source[3 + 2 * 5]);
+
+        source = road.clone();
+        source[3 + 2 * 5] = 2;
+        TessellateCommand.squareDiagonalRoadEnds(source, road, 5, 5);
+        assertEquals(2, source[3 + 2 * 5]);
+        assertEquals(0, source[2 + 3 * 5]);
+    }
+
+    @Test public void replacesConvexBumpAtDiagonalJunction() {
+        java.util.List<TessellateCommand.Tile> tiles = java.util.List.of(
+            new TessellateCommand.Tile(39, "bottom-right-diagonal-corner", new int[] {1, 1, 1, 0},
+                new String[] {"road", "road-2grass", "road|2grass", "road"}),
+            new TessellateCommand.Tile(54, "top-right-vertical-convex-elbow", new int[] {1, 0, 1, 0},
+                new String[] {"road|2grass", "grass", "road2|grass", "road"}),
+            new TessellateCommand.Tile(55, "bottom-right-vertical-convex-elbow", new int[] {1, 0, 1, 0},
+                new String[] {"road2|grass", "grass", "road|2grass", "road"}),
+            new TessellateCommand.Tile(40, "top-right-diagonal-corner", new int[] {1, 0, 1, 1},
+                new String[] {"road|2grass", "grass2-road", "road", "road"}),
+            new TessellateCommand.Tile(43, "bottom-right-vertical-concave-elbow", new int[] {1, 1, 1, 0},
+                new String[] {"road", "road-2grass", "road2|grass", "road"}),
+            new TessellateCommand.Tile(7, "vertical", new int[] {1, 0, 1, 0},
+                new String[] {"road2|grass", "grass", "road2|grass", "road"}),
+            new TessellateCommand.Tile(44, "top-right-vertical-concave-elbow", new int[] {1, 0, 1, 1},
+                new String[] {"road2|grass", "grass2-road", "road", "road"})
+        );
+        int[] chosen = {0, 1, 2, 3};
+        TessellateCommand.removeConvexRoadBumps(chosen, tiles, 1, 4);
+        assertArrayEquals(new int[] {4, 5, 5, 6}, chosen);
+    }
+
+    @Test public void keepsSolidRoadAtJunctionCenter() {
+        java.util.List<TessellateCommand.Tile> tiles = java.util.List.of(
+            new TessellateCommand.Tile(0, "top-left-diagonal-corner", new int[] {0, 1, 1, 1},
+                new String[] {"same", "same", "same", "same"}),
+            new TessellateCommand.Tile(1, "solid", new int[] {1, 1, 1, 1},
+                new String[] {"same", "same", "same", "same"})
+        );
+        assertArrayEquals(new int[] {1}, TessellateCommand.diagonalTiles(tiles, 1, 1, 1, 1, 0));
+    }
+
+    @Test public void trimsLeadInBeforeStraightRoad() {
+        int[] road = new int[9 * 9];
+        for (int x = 2; x <= 4; x++) road[2 * 9 + x] = 1;
+        for (int x = 3; x <= 5; x++) road[3 * 9 + x] = 1;
+        for (int x = 4; x <= 8; x++) road[4 * 9 + x] = 1;
+        TessellateCommand.simplifyRoadGeometry(road, 9, 9);
+        assertEquals(0, road[4 * 9 + 4]);
+        assertEquals(1, road[4 * 9 + 5]);
+        assertEquals(1, road[3 * 9 + 5]);
     }
 
     private static int run(Path height, Path water, Path roads, Path metadata, Path sheet,

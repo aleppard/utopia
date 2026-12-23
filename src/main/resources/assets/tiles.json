@@ -624,5 +624,117 @@
       "road",
       "road"
     ]
+  },
+  {
+    "index": 48,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "top-left-horizontal-convex-elbow",
+    "connectors": [
+      "grass",
+      "grass-2road",
+      "road",
+      "grass2-road"
+    ]
+  },
+  {
+    "index": 49,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "top-right-horizontal-convex-elbow",
+    "connectors": [
+      "grass",
+      "grass2-road",
+      "road",
+      "grass-2road"
+    ]
+  },
+  {
+    "index": 50,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-right-horizontal-convex-elbow",
+    "connectors": [
+      "road",
+      "road2-grass",
+      "grass",
+      "road-2grass"
+    ]
+  },
+  {
+    "index": 51,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-left-horizontal-convex-elbow",
+    "connectors": [
+      "road",
+      "road-2grass",
+      "grass",
+      "road2-grass"
+    ]
+  },
+  {
+    "index": 52,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "bottom-left-vertical-convex-elbow",
+    "connectors": [
+      "grass|2road",
+      "road",
+      "grass2|road",
+      "grass"
+    ]
+  },
+  {
+    "index": 53,
+    "terrain": [
+      "grass",
+      "road"
+    ],
+    "shape": "top-left-vertical-convex-elbow",
+    "connectors": [
+      "grass2|road",
+      "road",
+      "grass|2road",
+      "grass"
+    ]
+  },
+  {
+    "index": 54,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "top-right-vertical-convex-elbow",
+    "connectors": [
+      "road|2grass",
+      "grass",
+      "road2|grass",
+      "road"
+    ]
+  },
+  {
+    "index": 55,
+    "terrain": [
+      "road",
+      "grass"
+    ],
+    "shape": "bottom-right-vertical-convex-elbow",
+    "connectors": [
+      "road2|grass",
+      "grass",
+      "road|2grass",
+      "road"
+    ]
   }
 ]
