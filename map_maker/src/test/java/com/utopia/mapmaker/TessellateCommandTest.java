@@ -19,9 +19,9 @@ public class TessellateCommandTest {
         Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
         Path roads = dir.resolve("roads.json"), metadata = dir.resolve("tiles.json");
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("result");
-        Files.writeString(height, "[[0.5, 0.5]]");
-        Files.writeString(water, "[[1, 1]]");
-        Files.writeString(roads, "[[0, 3]]");
+        Files.writeString(height, "[[0.5, 0.5, 0.5]]");
+        Files.writeString(water, "[[1, 1, 1]]");
+        Files.writeString(roads, "[[0, 3, 3]]");
         Files.writeString(metadata, """
             [
               {"index":2,"terrain":"road","shape":"solid","connectors":"road"},
@@ -35,9 +35,10 @@ public class TessellateCommandTest {
             image.setRGB(x, y, x < 2 ? 0x00ff00 : x < 4 ? 0x888800 : 0x884400);
         ImageIO.write(image, "png", sheet.toFile());
         assertEquals(0, run(height, water, roads, metadata, sheet, output, "--tiles-per-pixel=2"));
-        assertEquals("[\n  [0, 1, 2, 2],\n  [0, 1, 2, 2]\n]\n", Files.readString(Path.of(output + ".json")));
+        assertEquals("[\n  [0, 1, 2, 2, 2, 2],\n  [0, 1, 2, 2, 2, 2]\n]\n",
+            Files.readString(Path.of(output + ".json")));
         BufferedImage rendered = ImageIO.read(Path.of(output + ".png").toFile());
-        assertEquals(8, rendered.getWidth());
+        assertEquals(12, rendered.getWidth());
         assertEquals(4, rendered.getHeight());
         assertEquals(0x884400, rendered.getRGB(7, 0) & 0xffffff);
     }
@@ -47,9 +48,9 @@ public class TessellateCommandTest {
         Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
         Path roads = dir.resolve("roads.json"), metadata = dir.resolve("tiles.json");
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("result");
-        Files.writeString(height, "[[0.5, 0.5]]");
-        Files.writeString(water, "[[1, 1]]");
-        Files.writeString(roads, "[[0, 1]]");
+        Files.writeString(height, "[[0.5, 0.5, 0.5]]");
+        Files.writeString(water, "[[1, 1, 1]]");
+        Files.writeString(roads, "[[0, 1, 1]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":"grass","shape":"solid","connectors":"grass"},
              {"index":1,"terrain":"road","shape":"solid","connectors":"road"}]
@@ -69,9 +70,9 @@ public class TessellateCommandTest {
         Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
         Path roads = dir.resolve("roads.json"), metadata = dir.resolve("tiles.json");
         Path sheet = dir.resolve("tiles.png"), output = dir.resolve("result");
-        Files.writeString(height, "[[0.5, 0.5]]");
-        Files.writeString(water, "[[1, 1]]");
-        Files.writeString(roads, "[[0, 1]]");
+        Files.writeString(height, "[[0.5, 0.5, 0.5]]");
+        Files.writeString(water, "[[1, 1, 1]]");
+        Files.writeString(roads, "[[0, 1, 1]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":["grass","road"],"shape":"vertical",
               "connectors":["grass|road","wrong","grass|road","grass"]},
@@ -81,6 +82,26 @@ public class TessellateCommandTest {
         assertEquals(0, run(height, water, roads, metadata, sheet, output));
         assertTrue(Files.readString(Path.of(output + ".json")).contains("-1"));
         assertTrue(Files.readString(Path.of(output + "_missing_tiles.log")).contains("no matching connectors"));
+    }
+
+    @Test public void removesIsolatedRoadSquare() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), metadata = dir.resolve("tiles.json");
+        Path sheet = dir.resolve("tiles.png"), output = dir.resolve("isolated");
+        Files.writeString(height, "[[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5]]");
+        Files.writeString(water, "[[1,1,1],[1,1,1],[1,1,1]]");
+        Files.writeString(roads, "[[0,0,0],[0,1,0],[0,0,0]]");
+        Files.writeString(metadata, """
+            [{"index":0,"terrain":"grass","shape":"solid","connectors":"grass"},
+             {"index":1,"terrain":"road","shape":"solid","connectors":"road"},
+             {"index":2,"terrain":["grass","road"],"shape":"top-left-big-rounded-corner",
+              "connectors":"grass"}]
+            """);
+        ImageIO.write(new BufferedImage(3, 1, BufferedImage.TYPE_INT_RGB), "png", sheet.toFile());
+        assertEquals(0, run(height, water, roads, metadata, sheet, output));
+        assertEquals("[\n  [0, 0, 0],\n  [0, 0, 0],\n  [0, 0, 0]\n]\n",
+            Files.readString(Path.of(output + ".json")));
     }
 
     @Test public void bigCornerUsesFirstTerrainAsMajority() throws Exception {
@@ -124,6 +145,70 @@ public class TessellateCommandTest {
         assertEquals("[\n  [0, 1],\n  [2, 3]\n]\n",
             Files.readString(Path.of(output + ".json")));
         assertFalse(Files.readString(Path.of(output + "_missing_tiles.log")).contains("missing shape"));
+    }
+
+    @Test public void connectsDiagonalRoadUsingDiagonalCorner() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), metadata = dir.resolve("tiles.json");
+        Path sheet = dir.resolve("tiles.png"), output = dir.resolve("diagonal-road");
+        Files.writeString(height, "[[0.5, 0.5], [0.5, 0.5]]");
+        Files.writeString(water, "[[1, 1], [1, 1]]");
+        Files.writeString(roads, "[[0, 1], [1, 0]]");
+        Files.writeString(metadata, """
+            [{"index":0,"terrain":"road","shape":"solid","connectors":"road"},
+             {"index":1,"terrain":["road","grass"],"shape":"top-left-diagonal-corner",
+              "connectors":["mixed","road","road","mixed"]}]
+            """);
+        ImageIO.write(new BufferedImage(2, 1, BufferedImage.TYPE_INT_RGB), "png", sheet.toFile());
+        assertEquals(0, run(height, water, roads, metadata, sheet, output, "--seed=42"));
+        assertEquals("[\n  [1, 0],\n  [0, 0]\n]\n",
+            Files.readString(Path.of(output + ".json")));
+        assertEquals(1, Files.readAllLines(Path.of(output + "_missing_tiles.log")).size());
+    }
+
+    @Test public void prefersDiagonalCornerAtRoadBend() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), metadata = dir.resolve("tiles.json");
+        Path sheet = dir.resolve("tiles.png"), output = dir.resolve("bend");
+        Files.writeString(height, "[[0.5, 0.5], [0.5, 0.5]]");
+        Files.writeString(water, "[[1, 1], [1, 1]]");
+        Files.writeString(roads, "[[0, 1], [1, 1]]");
+        Files.writeString(metadata, """
+            [{"index":0,"terrain":"road","shape":"solid","connectors":"road"},
+             {"index":1,"terrain":"grass","shape":"solid","connectors":"grass"},
+             {"index":2,"terrain":["road","grass"],"shape":"top-left-small-rounded-corner",
+              "connectors":["grass","road","road","grass"]},
+             {"index":3,"terrain":["road","grass"],"shape":"top-left-diagonal-corner",
+              "connectors":["grass","road","road","grass"]}]
+            """);
+        ImageIO.write(new BufferedImage(4, 1, BufferedImage.TYPE_INT_RGB), "png", sheet.toFile());
+        assertEquals(0, run(height, water, roads, metadata, sheet, output, "--seed=42"));
+        assertEquals("[\n  [3, 0],\n  [0, 0]\n]\n",
+            Files.readString(Path.of(output + ".json")));
+    }
+
+    @Test public void avoidsWideningRoadIntoUnsupportedGrass() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), metadata = dir.resolve("tiles.json");
+        Path sheet = dir.resolve("tiles.png"), output = dir.resolve("width");
+        Files.writeString(height, "[[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5]]");
+        Files.writeString(water, "[[1,1,1],[1,1,1],[1,1,1]]");
+        Files.writeString(roads, "[[0,1,0],[1,1,0],[1,1,0]]");
+        Files.writeString(metadata, """
+            [{"index":0,"terrain":"grass","shape":"solid","connectors":"same"},
+             {"index":1,"terrain":"road","shape":"solid","connectors":"same"},
+             {"index":2,"terrain":["road","grass"],"shape":"vertical","connectors":"same"},
+             {"index":3,"terrain":["road","grass"],"shape":"top-right-diagonal-corner",
+              "connectors":"same"},
+             {"index":4,"terrain":["road","grass"],"shape":"top-left-diagonal-corner",
+              "connectors":"same"}]
+            """);
+        ImageIO.write(new BufferedImage(5, 1, BufferedImage.TYPE_INT_RGB), "png", sheet.toFile());
+        assertEquals(0, run(height, water, roads, metadata, sheet, output, "--seed=42"));
+        assertTrue(Files.readString(Path.of(output + ".json")).contains("[4, 2, 0]"));
     }
 
     @Test public void variesEquivalentGrassTilesAndReproducesSeed() throws Exception {
