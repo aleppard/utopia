@@ -5,6 +5,7 @@ import * as Configuration from './configuration';
 import * as Direction from './direction';
 import * as Key from './key';
 import {AvatarImages} from './avatar-images';
+import {directionFromGamepad} from './gamepad';
 import {Session} from './session';
 import {TileImages} from './tile-images';
 
@@ -36,6 +37,8 @@ var targetMovePosition = null;
 var targetMovePath = null;
 
 var move_interval = null;
+var keyboardDirection = null;
+var gamepadDirection = null;
 
 var isMapMissingTiles = false;
 
@@ -469,6 +472,7 @@ function startMovingAvatarTowardsPosition(x, y) {
     }
 
     targetMovePosition = [x, y];
+    targetMoveDirection = null;
 
     // Convert coordinates from local path finding map to actual map.
     targetMovePath = waypoints.map(function(waypoint) {
@@ -490,6 +494,27 @@ function startMovingAvatarTowardsDirection(direction) {
     
     moveAvatarTowardsTarget();
     startAvatarMovingTimer();
+}
+
+function updateDirectionalMovement() {
+    const direction = keyboardDirection != null ? keyboardDirection : gamepadDirection;
+    if (direction != null) {
+        startMovingAvatarTowardsDirection(direction);
+    }
+    else if (targetMovePosition == null) {
+        stopMovingAvatar();
+    }
+}
+
+function pollGamepad() {
+    const gamepads = navigator.getGamepads();
+    const gamepad = Array.from(gamepads).find(pad => pad && pad.connected && pad.mapping === 'standard');
+    const direction = directionFromGamepad(gamepad);
+    if (direction !== gamepadDirection) {
+        gamepadDirection = direction;
+        updateDirectionalMovement();
+    }
+    requestAnimationFrame(pollGamepad);
 }
 
 function startAvatarMovingTimer() {
@@ -533,15 +558,20 @@ function keyPressed(event) {
     event = event || window.event;
 
     if (Key.isArrowKey(event.keyCode)) {
-        startMovingAvatarTowardsDirection(arrowKeyToDirection(event.keyCode));
-    }
-    else {
-        stopMovingAvatar();
+        event.preventDefault();
+        keyboardDirection = arrowKeyToDirection(event.keyCode);
+        updateDirectionalMovement();
     }
 }
 
 function keyReleased(event) {
-    stopMovingAvatar();
+    if (Key.isArrowKey(event.keyCode)) {
+        event.preventDefault();
+        if (keyboardDirection === arrowKeyToDirection(event.keyCode)) {
+            keyboardDirection = null;
+            updateDirectionalMovement();
+        }
+    }
 }
 
 function screenTouched(event) {
@@ -613,6 +643,12 @@ load().then(() => {
     document.addEventListener("click", mouseButtonClicked);
     
     window.addEventListener("resize", windowResized);
+    window.addEventListener("blur", () => {
+        keyboardDirection = null;
+        gamepadDirection = null;
+        stopMovingAvatar();
+    });
+    if (navigator.getGamepads) requestAnimationFrame(pollGamepad);
 
     // @todo This shouldn't be necessary.
     session.traversal.updateTilesSeen(Math.round(avatarPixelX / Configuration.TILE_SIZE),

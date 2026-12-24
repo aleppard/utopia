@@ -16,7 +16,7 @@ Utopia includes a [map maker tool](map_maker/README.md).
 * Supports remembering visitors' map traversal and last location and direction.
 * Supports multiple avatar images.
 * Supports building up the map by overlaying multiple tiles.
-* Supports movement by arrow keys, touch or mouse click. The latter two uses a path finding algorithm to negotiate to the selected point.
+* Supports movement by arrow keys, gamepad, touch or mouse click. The latter two uses a path finding algorithm to negotiate to the selected point.
 * Supports full screen mode.
 
 ## Future Improvements
