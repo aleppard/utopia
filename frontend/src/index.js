@@ -5,9 +5,10 @@ import * as Configuration from './configuration';
 import * as Direction from './direction';
 import * as Key from './key';
 import {AvatarImages} from './avatar-images';
-import {directionFromGamepad} from './gamepad';
+import {directionFromGamepad, viewFromGamepad} from './gamepad';
 import {Session} from './session';
 import {TileImages} from './tile-images';
+import {clampViewAxis} from './view';
 
 // Offset of view from start of map.
 var viewPixelX = null;
@@ -39,8 +40,36 @@ var targetMovePath = null;
 var move_interval = null;
 var keyboardDirection = null;
 var gamepadDirection = null;
+var lastViewTileX = null;
+var lastViewTileY = null;
 
 var isMapMissingTiles = false;
+
+function clampView() {
+    viewPixelX = clampViewAxis(viewPixelX, avatarPixelX, screen_width,
+                               session.map.width * Configuration.TILE_SIZE,
+                               Configuration.TILE_SIZE);
+    viewPixelY = clampViewAxis(viewPixelY, avatarPixelY, screen_height,
+                               session.map.height * Configuration.TILE_SIZE,
+                               Configuration.TILE_SIZE);
+}
+
+function loadNearbyRegions(x, y) {
+    session.loadNearbyUnloadedRegions(x, y, view_width, view_height)
+        .then(async results => {
+            const tileIds = new Set();
+            results.forEach(result => {
+                if (result.status === 'fulfilled') {
+                    const region = result.value;
+                    session.map.getUniqueTileIds(region.startX, region.startY,
+                                                 region.width, region.height)
+                        .forEach(tileId => tileIds.add(tileId));
+                }
+            });
+            await Promise.allSettled(tileImages.loadAll(Array.from(tileIds)));
+            if (tileIds.size > 0 || isMapMissingTiles) draw();
+        });
+}
 
 function isTraverseable(pixel_x, pixel_y) {
     var x_floor = Math.floor(pixel_x / Configuration.TILE_SIZE);
@@ -165,22 +194,11 @@ function drawMap() {
     }
     
     if (isNewView || hasViewChanged) {
-        // Make sure that the view is not positioned before the start of the
-        // map.
-        viewPixelX = Math.max(viewPixelX, 0)
-        viewPixelY = Math.max(viewPixelY, 0)
-
-        // Make sure that the view is not positioned such that the view extends
-        // past the edge of the map.
-        viewPixelX = Math.min(viewPixelX,
-                              session.map.width * Configuration.TILE_SIZE - screen_width)        
-        viewPixelY = Math.min(viewPixelY,
-                              session.map.height * Configuration.TILE_SIZE - screen_height)
-
         // Make sure that the view is positioned modulo the pixel movement
         // amount so that the view is properly aligned to avatar movement.
         viewPixelX = viewPixelX - viewPixelX % Configuration.MOVE_PIXEL_COUNT
         viewPixelY = viewPixelY - viewPixelY % Configuration.MOVE_PIXEL_COUNT
+        clampView();
     }
 
     var view_x = Math.floor(viewPixelX / Configuration.TILE_SIZE)
@@ -226,17 +244,19 @@ function drawMap() {
                 tile_width = Configuration.TILE_SIZE
             }
 
-            var tile = session.map.getTileIds(view_x + j, view_y + i)
-            const hasSeenTile =
-                  session.traversal.hasSeenTile(view_x + j, view_y + i);
-            if (hasSeenTile == null) {
-                isMapMissingTiles = true;
-            }
-            else if (hasSeenTile) {
-                if (draw_tile(ctx, tile, tile_x_offset, tile_y_offset,
-                              source_tile_x_offset, source_tile_y_offset,
-                              tile_width, tile_height)) {
+            if (view_x + j < session.map.width && view_y + i < session.map.height) {
+                var tile = session.map.getTileIds(view_x + j, view_y + i)
+                const hasSeenTile =
+                      session.traversal.hasSeenTile(view_x + j, view_y + i);
+                if (hasSeenTile == null) {
                     isMapMissingTiles = true;
+                }
+                else if (hasSeenTile) {
+                    if (draw_tile(ctx, tile, tile_x_offset, tile_y_offset,
+                                  source_tile_x_offset, source_tile_y_offset,
+                                  tile_width, tile_height)) {
+                        isMapMissingTiles = true;
+                    }
                 }
             }
 
@@ -333,6 +353,8 @@ function moveAvatar(avatar_direction) {
         
         viewPixelX = new_viewPixelX
         viewPixelY = new_viewPixelY
+        clampView();
+        move_view = viewPixelX !== new_viewPixelX || viewPixelY !== new_viewPixelY || move_view;
 
         var newTilesSeen =
             session.traversal.updateTilesSeen(avatarX, avatarY);
@@ -356,23 +378,7 @@ function moveAvatar(avatar_direction) {
             // @todo We perform these two calls to the server together.
             // Can we combine them?
             session.saveTraversal(newTilesSeen, avatarX, avatarY, lastAvatarDirection)
-            session.loadNearbyUnloadedRegions(avatarX,
-                                              avatarY,
-                                              view_width,
-                                              view_height)
-                .then(async results => {
-                    const tileIds = new Set();
-                    results.forEach(result => {
-                        if (result.status === 'fulfilled') {
-                            const region = result.value;
-                            session.map.getUniqueTileIds(region.startX, region.startY,
-                                                         region.width, region.height)
-                                .forEach(tileId => tileIds.add(tileId));
-                        }
-                    });
-                    await Promise.allSettled(tileImages.loadAll(Array.from(tileIds)));
-                    if (tileIds.size > 0 || isMapMissingTiles) draw();
-                })
+            loadNearbyRegions(avatarX, avatarY);
         }
     }
     
@@ -513,6 +519,28 @@ function pollGamepad() {
     if (direction !== gamepadDirection) {
         gamepadDirection = direction;
         updateDirectionalMovement();
+    }
+    const [viewX, viewY] = viewFromGamepad(gamepad);
+    if (viewX || viewY) {
+        const oldViewPixelX = viewPixelX;
+        const oldViewPixelY = viewPixelY;
+        viewPixelX += viewX * Configuration.MOVE_PIXEL_COUNT;
+        viewPixelY += viewY * Configuration.MOVE_PIXEL_COUNT;
+        clampView();
+        if (viewPixelX !== oldViewPixelX || viewPixelY !== oldViewPixelY) {
+            draw();
+            const viewTileX = Math.floor(viewPixelX / Configuration.TILE_SIZE);
+            const viewTileY = Math.floor(viewPixelY / Configuration.TILE_SIZE);
+            if (viewTileX !== lastViewTileX || viewTileY !== lastViewTileY) {
+                lastViewTileX = viewTileX;
+                lastViewTileY = viewTileY;
+                const centreX = Math.min(session.map.width - 1,
+                                         Math.floor((viewPixelX + screen_width / 2) / Configuration.TILE_SIZE));
+                const centreY = Math.min(session.map.height - 1,
+                                         Math.floor((viewPixelY + screen_height / 2) / Configuration.TILE_SIZE));
+                loadNearbyRegions(centreX, centreY);
+            }
+        }
     }
     requestAnimationFrame(pollGamepad);
 }
