@@ -1,6 +1,7 @@
 package com.utopia;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,9 +43,16 @@ public class InitialWorldLoader implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) throws Exception {
-        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM tiles)", Boolean.class))) {
-            return;
+        if (Boolean.FALSE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM tiles)", Boolean.class))) {
+            loadWorld();
         }
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM game_map)", Boolean.class))) {
+            validateMapSize(mapService.getWidth(), mapService.getHeight(), configuration.getQuadSize());
+        }
+        loadAvatar();
+    }
+
+    private void loadWorld() throws IOException, SQLException {
         log.info("No world found. Initialising...");
 
         int tileSize = configuration.getTileSize();
@@ -91,8 +99,7 @@ public class InitialWorldLoader implements ApplicationRunner {
         for (JsonNode definition : definitions) {
             int index = definition.get("index").asInt();
             JsonNode terrain = definition.path("terrain");
-            boolean water = terrain.isTextual() && "water".equals(terrain.asText())
-                    || terrain.isArray() && terrain.size() == 1 && "water".equals(terrain.get(0).asText());
+            boolean water = containsWaterTerrain(terrain);
             if (water) waterIndexes.add(index);
             String code = "tile-" + index;
             String description = terrain.toString() + " " + definition.path("shape").asText();
@@ -124,6 +131,26 @@ public class InitialWorldLoader implements ApplicationRunner {
         }
     }
 
+    private void loadAvatar() throws IOException {
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM avatars)", Boolean.class))) {
+            return;
+        }
+
+        byte[] image;
+        try (InputStream stream = new ClassPathResource("assets/avatar.png").getInputStream()) {
+            image = stream.readAllBytes();
+        }
+        BufferedImage avatar = ImageIO.read(new ByteArrayInputStream(image));
+        int tileSize = configuration.getTileSize();
+        if (avatar == null || avatar.getWidth() != 4 * tileSize || avatar.getHeight() != 4 * tileSize) {
+            throw new IllegalStateException("Bundled avatar must have four frames in each of four direction rows");
+        }
+
+        jdbc.update("INSERT INTO avatars (avatar_type, image, description) "
+                + "VALUES (CAST(? AS avatar_type), ?, ?)", "user", image, "Default avatar");
+        log.info("Loaded bundled avatar");
+    }
+
     private void addConnector(String code, HashMap<String, Long> connectorIds) {
         if (!connectorIds.containsKey(code)) {
             Long id = jdbc.query("SELECT id FROM tile_connectors WHERE code = ?",
@@ -138,6 +165,24 @@ public class InitialWorldLoader implements ApplicationRunner {
 
     private static String connectorCode(JsonNode connectors, int direction) {
         return connectors.isTextual() ? connectors.asText() : connectors.get(direction).asText();
+    }
+
+    static boolean containsWaterTerrain(JsonNode terrain) {
+        if (terrain.isTextual()) return "water".equals(terrain.asText());
+        if (terrain.isArray()) {
+            for (JsonNode value : terrain) {
+                if ("water".equals(value.asText())) return true;
+            }
+        }
+        return false;
+    }
+
+    static void validateMapSize(int width, int height, int quadSize) {
+        if (quadSize <= 0 || width <= 0 || height <= 0
+                || width % quadSize != 0 || height % quadSize != 0) {
+            throw new IllegalStateException("Map size " + width + "x" + height
+                    + " must be a multiple of quad size " + quadSize);
+        }
     }
 
     private int loadMap(HashMap<Integer, Long> tileIds, Set<Integer> waterIndexes) throws IOException, SQLException {
@@ -183,6 +228,7 @@ public class InitialWorldLoader implements ApplicationRunner {
                 y++;
             }
             if (y == 0 || width == 0) throw new IllegalStateException("Bundled map is empty");
+            validateMapSize(width, y, configuration.getQuadSize());
             if (pending > 0) statement.executeBatch();
             return y * width;
         } finally {

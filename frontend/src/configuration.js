@@ -13,5 +13,5 @@ export const TILE_SIZE = 32;
 
 // We batch tiles together in 2D batches called quads. We load tiles as
 // quads rather than loading them individually. The quad size must
-// be a multiple of the map width and map start coordinates.
-export const QUAD_SIZE = 10;
+// divide the map width and height and align with its start coordinates.
+export const QUAD_SIZE = 8;

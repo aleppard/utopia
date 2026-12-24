@@ -51,6 +51,25 @@ public class MapService {
     public int getHeight() { return maxY - minY + 1; }
     public Region getBounds() { return new Region(minX, minY, getWidth(), getHeight()); }
 
+    public boolean isTraverseable(int x, int y) {
+        return jdbc.sql("SELECT is_traverseable FROM game_map WHERE x = ? AND y = ?")
+            .param(x).param(y).query(Boolean.class).optional().orElse(false);
+    }
+
+    /** Find a traversable spawn cell, preferring the center of the map. */
+    public int[] findSpawnLocation() {
+        int centerX = minX + getWidth() / 2;
+        int centerY = minY + getHeight() / 2;
+        if (isTraverseable(centerX, centerY)) {
+            return new int[]{centerX, centerY};
+        }
+        return jdbc.sql("SELECT x, y FROM game_map WHERE is_traverseable = TRUE "
+                + "ORDER BY ABS(x - ?) + ABS(y - ?), y, x LIMIT 1")
+            .param(centerX).param(centerY)
+            .query((rs, rowNum) -> new int[]{rs.getInt("x"), rs.getInt("y")})
+            .optional().orElseThrow(() -> new IllegalStateException("The map has no traversable spawn tile"));
+    }
+
     public Map getMap() {
         Map map = new Map(minX, minY, getWidth(), getHeight());
         jdbcTemplate.query("SELECT * FROM game_map ORDER BY y, x", (RowCallbackHandler) rs -> addCell(map, rs));

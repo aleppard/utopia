@@ -51,8 +51,10 @@ build includes development front-end symbols.
 
 Build as above.
 The application uses a local H2 database by default. Its data is stored in
-`./utopia.mv.db` relative to the directory where the application starts. The
-database schema is created automatically on first run.
+`./utopia.mv.db` relative to the directory where the application
+starts. When the applicatio is run for the first time it will
+automatically create the database schema an load assets in from 
+`src/main/resources/assets/`.
 
 ### H2
 
@@ -68,16 +70,6 @@ To use PostgreSQL, select its profile and provide the connection settings:
       UTOPIA_DATABASE_PORT=5432 UTOPIA_DATABASE_NAME=utopia \
       UTOPIA_DATABASE_USER=utopia UTOPIA_DATABASE_PASSWORD=secret \
       java -jar target/utopia.jar
-
-### Configure 
-
-Once running with `UTOPIA_AUTHORISATION_TOKEN` set, you can upload the example
-assets and map with the following script in a second terminal (requires
-[curl](https://curl.se/)):
-
-     export UTOPIA_AUTHORISATION_TOKEN=your-secret-token
-     cd example 
-     sh configure.sh localhost:3030 "$UTOPIA_AUTHORISATION_TOKEN"
 
 ### View 
 

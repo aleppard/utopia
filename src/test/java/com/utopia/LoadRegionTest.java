@@ -7,6 +7,15 @@ import org.junit.Test;
 public class LoadRegionTest {
 
     @Test
+    public void bundledMapSupportsConfiguredQuadSize() {
+        Region mapBounds = new Region(0, 0, 1024, 1024);
+        Region region = LoadRegion.find(mapBounds, 8, 6, 6, 18, 9);
+        assertTrue(mapBounds.contains(region));
+        assertTrue(region.width % 8 == 0);
+        assertTrue(region.height % 8 == 0);
+    }
+
+    @Test
     public void test() {
 
         Region mapBounds = new Region(-64, -64, 128, 128);

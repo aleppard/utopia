@@ -15,7 +15,7 @@ server:
 
 utopia:
   tile-size: 32
-  quad-size: 10
+  quad-size: 8
   authorisation-token: ${UTOPIA_AUTHORISATION_TOKEN:}
 ---
 spring:

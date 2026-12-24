@@ -1,6 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 import {calculate} from './load-region';
+import {QUAD_SIZE} from './configuration';
 import {GameMap} from './game-map';
 import {Region} from './region';
 import {Traversal} from './traversal';
@@ -87,7 +88,7 @@ export class Session {
                                           0,
                                           this.mapWidth,
                                           this.mapHeight),
-                               10, // MYTODO quad size
+                               QUAD_SIZE,
                                avatarX,
                                avatarY,
                                viewWidth,
@@ -101,7 +102,8 @@ export class Session {
 
         let promises = []
         unloadedRegions.forEach((region) => {
-            if (!(region in this.regionsLoading)) {            
+            const key = `${region.startX},${region.startY}`;
+            if (!this.regionsLoading.has(key)) {
                 promises.push(this.loadRegion(region));
             }
         });
@@ -110,7 +112,8 @@ export class Session {
     }
 
     loadRegion(region) {
-        this.regionsLoading.add(region);
+        const key = `${region.startX},${region.startY}`;
+        this.regionsLoading.add(key);
 
         return fetch(SESSION_URL + "?" + new URLSearchParams({
             start_x: region.startX + this.mapStartX,
@@ -126,9 +129,9 @@ export class Session {
                                                json.map.isTraverseable);
                 this.traversal.setHasSeen(region.startX, region.startY,
                                           json.traversal.hasSeen);
-                this.regionsLoading.delete(region);
                 return region;
-            });
+            })
+            .finally(() => this.regionsLoading.delete(key));
     }
 
     /** 

@@ -90,7 +90,16 @@ public class SessionServlet
             final Token token = tokenService.findToken(tokenString);
             if (token != null) {
                 user = userService.getUser(token.userId);
-                isNewUser = false;
+                if (user != null) {
+                    isNewUser = false;
+                    if (!mapService.isTraverseable(user.lastX, user.lastY)) {
+                        int[] spawn = mapService.findSpawnLocation();
+                        userService.updateUserLastLocation(user.id, spawn[0], spawn[1], user.lastDirection);
+                        user.lastX = spawn[0];
+                        user.lastY = spawn[1];
+                        isNewUser = true;
+                    }
+                }
             }
             // @todo Log if not found.
             // @todo Update last seen time.

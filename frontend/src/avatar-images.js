@@ -6,11 +6,6 @@ import {Region} from './region';
 
 const AVATAR_IMAGE_URL = '/api/v0/avatar.png';
 
-const AVATAR_SOUTH_FACING_ROW_NUMBER = 0;
-const AVATAR_WEST_FACING_ROW_NUMBER = 1;
-const AVATAR_EAST_FACING_ROW_NUMBER = 2;
-const AVATAR_NORTH_FACING_ROW_NUMBER = 3;
-
 export class AvatarImages {
     constructor() {
         this.images = new Map();
@@ -33,18 +28,25 @@ export class AvatarImages {
      * the row in the composite image that has the avatar image facing
      * that direction.
      */
-    directionToRowNumber(direction) {
+    directionToRowNumber(direction, fourFrameAvatar) {
+        if (fourFrameAvatar) {
+            if (direction === Direction.WEST) return 0;
+            if (direction === Direction.EAST) return 1;
+            if (direction === Direction.NORTH) return 2;
+            return 3;
+        }
+
         if (direction === Direction.NORTH) {
-            return AVATAR_NORTH_FACING_ROW_NUMBER;
+            return 3;
         }
         else if (direction === Direction.WEST) {
-            return AVATAR_WEST_FACING_ROW_NUMBER;
+            return 1;
         }
         else if (direction === Direction.SOUTH) {
-            return AVATAR_SOUTH_FACING_ROW_NUMBER;            
+            return 0;
         }
         else {
-            return AVATAR_EAST_FACING_ROW_NUMBER;                        
+            return 2;
         }
     }
 
@@ -60,10 +62,12 @@ export class AvatarImages {
      * Return the region in the avatar image that corresponds to the avatar
      * facing in the given direction.
      */
-    getRegion(direction) {
-        const rowNumber = this.directionToRowNumber(direction);
+    getRegion(direction, avatarId) {
+        const image = this.images.get(avatarId);
+        const fourFrameAvatar = image.naturalWidth === 4 * TILE_SIZE;
+        const rowNumber = this.directionToRowNumber(direction, fourFrameAvatar);
 
-        // @todo There are 3 frames for each direction for animation.
+        // @todo Animate the frames for each direction.
         const columnNumber = 1;
 
         return new Region(columnNumber * TILE_SIZE,

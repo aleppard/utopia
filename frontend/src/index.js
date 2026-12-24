@@ -74,6 +74,7 @@ function draw_over_avatar(ctx, oldAvatarPixelX, oldAvatarPixelY) {
 }
 
 function draw_tile(ctx, tile, x, y, tile_x_offset, tile_y_offset, tile_width, tile_height) {
+    if (tile == null) return true;
     let isMissingTile = false;
     
     // @todo forEach
@@ -112,8 +113,8 @@ function draw_tiles(ctx, tiles) {
             ctx.fillStyle = "rgb(0,0,0)";
             ctx.fillRect(x * Configuration.TILE_SIZE - viewPixelX,
                          y * Configuration.TILE_SIZE - viewPixelY,
-                         x * Configuration.TILE_SIZE - viewPixelX + Configuration.TILE_SIZE,
-                         y * Configuration.TILE_SIZE - viewPixelY + Configuration.TILE_SIZE);
+                         Configuration.TILE_SIZE,
+                         Configuration.TILE_SIZE);
             isMissingTile = true;
         }
         else {
@@ -246,7 +247,7 @@ function drawMap() {
 function drawAvatar() {
     let element = document.getElementById('main')
     let ctx = element.getContext('2d');
-    const avatarRegion = avatarImages.getRegion(lastAvatarDirection);
+    const avatarRegion = avatarImages.getRegion(lastAvatarDirection, session.avatarId);
     
     ctx.drawImage(avatarImages.get(session.avatarId),
                   avatarRegion.startX,
@@ -356,15 +357,18 @@ function moveAvatar(avatar_direction) {
                                               avatarY,
                                               view_width,
                                               view_height)
-                .then(() => {
-                    // @todo Load any new tiles.
-
-                    // If the view is missing tiles because they haven't
-                    // been loaded yet redraw the view.
-                    if (isMapMissingTiles) {
-                        // @todo Only need to draw new tiles (if any).
-                        draw();
-                    }
+                .then(async results => {
+                    const tileIds = new Set();
+                    results.forEach(result => {
+                        if (result.status === 'fulfilled') {
+                            const region = result.value;
+                            session.map.getUniqueTileIds(region.startX, region.startY,
+                                                         region.width, region.height)
+                                .forEach(tileId => tileIds.add(tileId));
+                        }
+                    });
+                    await Promise.allSettled(tileImages.loadAll(Array.from(tileIds)));
+                    if (tileIds.size > 0 || isMapMissingTiles) draw();
                 })
         }
     }
