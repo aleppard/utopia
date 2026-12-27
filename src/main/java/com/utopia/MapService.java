@@ -56,18 +56,31 @@ public class MapService {
             .param(x).param(y).query(Boolean.class).optional().orElse(false);
     }
 
-    /** Find a traversable spawn cell, preferring the center of the map. */
+    /** Find a traversable road cell near the center, or fall back to any traversable cell. */
     public int[] findSpawnLocation() {
         int centerX = minX + getWidth() / 2;
         int centerY = minY + getHeight() / 2;
+        int[] road = jdbc.sql("SELECT m.x, m.y FROM game_map m "
+                + "JOIN tiles t ON t.id = m.base_tile_id "
+                + "WHERE m.is_traverseable = TRUE AND LOWER(t.description) LIKE '%road%' "
+                + "ORDER BY ABS(m.x - ?) + ABS(m.y - ?), m.y, m.x LIMIT 1")
+            .param(centerX).param(centerY)
+            .query((rs, rowNum) -> new int[]{rs.getInt("x"), rs.getInt("y")})
+            .optional().orElse(null);
+        if (road != null) return road;
         if (isTraverseable(centerX, centerY)) {
             return new int[]{centerX, centerY};
         }
-        return jdbc.sql("SELECT x, y FROM game_map WHERE is_traverseable = TRUE "
+        int[] fallback = jdbc.sql("SELECT x, y FROM game_map WHERE is_traverseable = TRUE "
                 + "ORDER BY ABS(x - ?) + ABS(y - ?), y, x LIMIT 1")
             .param(centerX).param(centerY)
             .query((rs, rowNum) -> new int[]{rs.getInt("x"), rs.getInt("y")})
-            .optional().orElseThrow(() -> new IllegalStateException("The map has no traversable spawn tile"));
+            .optional().orElse(null);
+        if (fallback != null) return fallback;
+        boolean empty = jdbc.sql("SELECT NOT EXISTS (SELECT 1 FROM game_map)")
+            .query(Boolean.class).single();
+        throw new IllegalStateException(empty ? "The game map is empty" :
+            "The game map has no traversable spawn tile");
     }
 
     public Map getMap() {

@@ -8,20 +8,101 @@ import static org.junit.Assert.fail;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.Set;
+import java.util.HashMap;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 
 import javax.imageio.ImageIO;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.tukaani.xz.LZMA2Options;
+import org.tukaani.xz.XZOutputStream;
 
 public class InitialWorldLoaderTest {
+    @Test
+    public void readsCompressedMapAndFallsBackToPlainJson() throws Exception {
+        byte[] plain = "[[1]]".getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (XZOutputStream compressed = new XZOutputStream(bytes, new LZMA2Options())) {
+            compressed.write("[[2]]".getBytes(StandardCharsets.UTF_8));
+        }
+        try (InputStream stream = InitialWorldLoader.openMapResource(
+                new ByteArrayResource(bytes.toByteArray()), new ByteArrayResource(plain))) {
+            assertEquals("[[2]]", new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        try (InputStream stream = InitialWorldLoader.openMapResource(
+                new ClassPathResource("assets/does-not-exist.json.xz"), new ByteArrayResource(plain))) {
+            assertEquals("[[1]]", new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    public void importsTreeLayersAsOverlaysAndBlocksThoseCells() throws Exception {
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+                "utopia", "");
+        new ResourceDatabasePopulator(new ClassPathResource("database/h2-schema.sql")).execute(dataSource);
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("INSERT INTO tiles (tile_type, is_traverseable, code) VALUES (CAST(? AS tile_type), ?, ?)",
+                "land", true, "tile-0");
+        jdbc.update("INSERT INTO tiles (tile_type, is_traverseable, code) VALUES (CAST(? AS tile_type), ?, ?)",
+                "land", false, "tile-57");
+        long grass = jdbc.queryForObject("SELECT id FROM tiles WHERE code = 'tile-0'", Long.class);
+        long tree = jdbc.queryForObject("SELECT id FROM tiles WHERE code = 'tile-57'", Long.class);
+        JdbcClient client = JdbcClient.create(dataSource);
+        MapService mapService = new MapService(client, jdbc, new TileService(client, new TileConnectorService(client)));
+        InitialWorldLoader loader = new InitialWorldLoader(jdbc, new ObjectMapper(),
+                new ConfigurationService(32, 8, ""), mapService,
+                new DataSourceTransactionManager(dataSource));
+        StringBuilder map = new StringBuilder("[");
+        for (int y = 0; y < 8; y++) {
+            if (y > 0) map.append(',');
+            map.append('[');
+            for (int x = 0; x < 8; x++) {
+                if (x > 0) map.append(',');
+                map.append(y == 0 && x == 0 ? "[0,57]" : "0");
+            }
+            map.append(']');
+        }
+        map.append(']');
+        assertEquals(64, loader.loadMap(new ByteArrayInputStream(map.toString().getBytes()),
+                new HashMap<>(java.util.Map.of(0, grass, 57, tree)), Set.of(57)));
+        assertEquals(grass, (long) jdbc.queryForObject(
+                "SELECT base_tile_id FROM game_map WHERE x=0 AND y=0", Long.class));
+        assertEquals(tree, (long) jdbc.queryForObject(
+                "SELECT overlay_tile1_id FROM game_map WHERE x=0 AND y=0", Long.class));
+        assertFalse(jdbc.queryForObject("SELECT is_traverseable FROM game_map WHERE x=0 AND y=0", Boolean.class));
+        assertTrue(jdbc.queryForObject("SELECT is_traverseable FROM game_map WHERE x=1 AND y=0", Boolean.class));
+    }
+
+    @Test
+    public void readsLegacyAndLayeredMapCells() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        try (JsonParser parser = mapper.getFactory().createParser("[1, [2, 57]]")) {
+            assertEquals(JsonToken.START_ARRAY, parser.nextToken());
+            assertEquals(JsonToken.VALUE_NUMBER_INT, parser.nextToken());
+            assertArrayEquals(new int[] {1}, InitialWorldLoader.readCellIndexes(parser, 0, 0));
+            assertEquals(JsonToken.START_ARRAY, parser.nextToken());
+            assertArrayEquals(new int[] {2, 57}, InitialWorldLoader.readCellIndexes(parser, 1, 0));
+        }
+        assertTrue(InitialWorldLoader.isCellTraverseable(new int[] {0}, Set.of(57)));
+        assertFalse(InitialWorldLoader.isCellTraverseable(new int[] {0, 57}, Set.of(57)));
+        assertFalse(InitialWorldLoader.isCellTraverseable(new int[] {1}, Set.of(1, 57)));
+    }
+
     @Test
     public void anyWaterTerrainIsBlocked() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
@@ -47,10 +128,11 @@ public class InitialWorldLoaderTest {
         MapService mapService = new MapService(client, jdbc, new TileService(client, new TileConnectorService(client)));
         mapService.load();
         InitialWorldLoader loader = new InitialWorldLoader(jdbc, new ObjectMapper(),
-                new ConfigurationService(32, 8, ""), mapService);
+                new ConfigurationService(32, 8, ""), mapService,
+                new DataSourceTransactionManager(dataSource));
 
         try {
-            loader.run(null);
+            loader.afterSingletonsInstantiated();
             fail("Expected map size validation to fail");
         } catch (IllegalStateException exception) {
             assertEquals("Map size 1x1 must be a multiple of quad size 8", exception.getMessage());
@@ -71,9 +153,10 @@ public class InitialWorldLoaderTest {
         JdbcClient client = JdbcClient.create(dataSource);
         MapService mapService = new MapService(client, jdbc, new TileService(client, new TileConnectorService(client)));
         InitialWorldLoader loader = new InitialWorldLoader(jdbc, new ObjectMapper(),
-                new ConfigurationService(32, 10, ""), mapService);
+                new ConfigurationService(32, 10, ""), mapService,
+                new DataSourceTransactionManager(dataSource));
 
-        loader.run(null);
+        loader.afterSingletonsInstantiated();
         byte[] expected;
         try (InputStream stream = new ClassPathResource("assets/avatar.png").getInputStream()) {
             expected = stream.readAllBytes();
@@ -85,7 +168,7 @@ public class InitialWorldLoaderTest {
         assertEquals(128, image.getHeight());
         assertEquals(1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM avatars", Integer.class));
 
-        loader.run(null);
+        loader.afterSingletonsInstantiated();
         assertEquals(1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM avatars", Integer.class));
     }
 }

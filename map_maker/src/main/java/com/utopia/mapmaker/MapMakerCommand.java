@@ -20,7 +20,7 @@ import picocli.CommandLine.Model.CommandSpec;
 @Command(name = "map_maker", description = "Create tile height maps.", version = "1.0-SNAPSHOT",
          mixinStandardHelpOptions = true,
          subcommands = {MapMakerCommand.Create.class, ErosionCommand.class, PathsCommand.class,
-                        TessellateCommand.class})
+                        TessellateCommand.class, VegetateCommand.class})
 public final class MapMakerCommand implements Callable<Integer> {
     @Spec CommandSpec spec;
 

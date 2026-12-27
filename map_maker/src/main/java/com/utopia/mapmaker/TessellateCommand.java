@@ -1129,7 +1129,9 @@ final class TessellateCommand implements Callable<Integer> {
                 for (int x = 0; x < w; x++) {
                     if (x > 0) out.write(", ");
                     int tileIndex = chosen[y * w + x];
+                    out.write("[");
                     out.write(tileIndex < 0 ? "-1" : Integer.toString(tiles.get(tileIndex).index));
+                    out.write("]");
                 }
                 out.write(y + 1 == h ? "]\n" : "],\n");
             }
@@ -1183,6 +1185,78 @@ final class TessellateCommand implements Callable<Integer> {
             }
             writeChunk(out, "IEND", new byte[0], 0);
         }
+    }
+
+    /** Render every tile layer at the sprite sheet's native tile size. */
+    static void writeLayeredPng(Path path, int[][][] map, BufferedImage sheet, int size)
+            throws IOException {
+        int w = map[0].length, h = map.length;
+        if ((long) w * size * 4 + 1 > Integer.MAX_VALUE || (long) h * size > Integer.MAX_VALUE)
+            throw new IOException("Map dimensions exceed PNG limits");
+        int columns = sheet.getWidth() / size;
+        int spriteCount = columns * (sheet.getHeight() / size);
+        byte[][][] spriteRows = new byte[spriteCount][size][];
+        for (int index = 0; index < spriteCount; index++) {
+            int tileX = index % columns * size, tileY = index / columns * size;
+            for (int sy = 0; sy < size; sy++) {
+                byte[] row = new byte[size * 4];
+                for (int sx = 0; sx < size; sx++) {
+                    int argb = sheet.getRGB(tileX + sx, tileY + sy);
+                    int offset = sx * 4;
+                    row[offset] = (byte) (argb >>> 16);
+                    row[offset + 1] = (byte) (argb >>> 8);
+                    row[offset + 2] = (byte) argb;
+                    row[offset + 3] = (byte) (argb >>> 24);
+                }
+                spriteRows[index][sy] = row;
+            }
+        }
+        byte[] outputRow = new byte[w * size * 4 + 1];
+        try (DataOutputStream out = new DataOutputStream(
+                new BufferedOutputStream(Files.newOutputStream(path)))) {
+            out.write(new byte[] {(byte) 137, 80, 78, 71, 13, 10, 26, 10});
+            byte[] header = new byte[13];
+            writeInt(header, 0, w * size);
+            writeInt(header, 4, h * size);
+            header[8] = 8;
+            header[9] = 6;
+            writeChunk(out, "IHDR", header, header.length);
+            try (DeflaterOutputStream compressed = new DeflaterOutputStream(new IdatStream(out))) {
+                for (int y = 0; y < h; y++) for (int sy = 0; sy < size; sy++) {
+                    for (int x = 0; x < w; x++) {
+                        int offset = 1 + x * size * 4;
+                        Arrays.fill(outputRow, offset, offset + size * 4, (byte) 0);
+                        for (int index : map[y][x]) {
+                            if (index < 0) continue;
+                            byte[] sprite = spriteRows[index][sy];
+                            for (int sx = 0; sx < size; sx++)
+                                compositePixel(outputRow, offset + sx * 4, sprite, sx * 4);
+                        }
+                    }
+                    compressed.write(outputRow);
+                }
+            }
+            writeChunk(out, "IEND", new byte[0], 0);
+        }
+    }
+
+    private static void compositePixel(byte[] destination, int d, byte[] source, int s) {
+        int foregroundAlpha = source[s + 3] & 255;
+        if (foregroundAlpha == 0) return;
+        if (foregroundAlpha == 255) {
+            System.arraycopy(source, s, destination, d, 4);
+            return;
+        }
+        int backgroundAlpha = destination[d + 3] & 255;
+        int inverse = 255 - foregroundAlpha;
+        int outputAlpha = foregroundAlpha + (backgroundAlpha * inverse + 127) / 255;
+        for (int channel = 0; channel < 3; channel++) {
+            int numerator = (source[s + channel] & 255) * foregroundAlpha * 255
+                + (destination[d + channel] & 255) * backgroundAlpha * inverse;
+            destination[d + channel] = (byte) ((numerator + outputAlpha * 127)
+                / (outputAlpha * 255));
+        }
+        destination[d + 3] = (byte) outputAlpha;
     }
 
     private static void writeInt(byte[] data, int offset, int value) {
@@ -1270,6 +1344,7 @@ final class TessellateCommand implements Callable<Integer> {
             while (parser.nextToken() != JsonToken.END_ARRAY) {
                 if (parser.currentToken() != JsonToken.START_OBJECT) throw new IOException("Invalid tile metadata: expected object");
                 Integer index = null; String shape = null; List<String> terrain = null, connectors = null;
+                boolean background = true;
                 while (parser.nextToken() != JsonToken.END_OBJECT) {
                     if (parser.currentToken() != JsonToken.FIELD_NAME) throw new IOException("Invalid tile metadata: expected field");
                     String field = parser.currentName();
@@ -1279,9 +1354,12 @@ final class TessellateCommand implements Callable<Integer> {
                         case "shape" -> shape = readString(parser);
                         case "terrain" -> terrain = readStrings(parser);
                         case "connectors" -> connectors = readStrings(parser);
+                        case "is_background" -> background = parser.getBooleanValue();
+                        case "object" -> readString(parser);
                         default -> throw new IOException("Invalid tile metadata: unknown field " + field);
                     }
                 }
+                if (!background) continue;
                 if (index == null || shape == null || terrain == null || connectors == null)
                     throw new IOException("Invalid tile metadata: index, terrain, shape and connectors are required");
                 if (!usedIndices.add(index))

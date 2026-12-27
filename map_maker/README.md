@@ -114,18 +114,25 @@ The `tiles.json` describtes the tiles in the PNG file. The
     index: 0,
     terrain: "grass",
     shape: "solid",
-    connectors: "grass"
+    connectors: "grass",
+    is_background: true
   },
   {
     index: 4,
     terrain: ["grass", "road"],
     shape: "vertical",
-    connectors: ["grass|2road", "road", "grass|2road", "grass"]
+    connectors: ["grass|2road", "road", "grass|2road", "grass"],
+    is_background: true
   }, ...
 ]
 ```
 
-Where each tile has:
+Tiles can either be background tiles, or foreground tiles which have a
+transparent background and are overlaid onto background tiles.
+
+#### Background Tiles
+
+Each background tile has:
 
 * An `index` mapping the tile in the PNG file. Indices start at `0` in
   the top-left, increase from left to right, then continue on the next row.
@@ -137,19 +144,20 @@ Where each tile has:
   edges respectively. Only tiles with matching connector strings can
   connect on that edge. The string values themselves are arbitrary and
   user-defined.
+* `is_background` is set to `true`.
 
 @todo An additional field could be available rotations to reduce the
 number of tiles.
 
-#### Terrains
+##### Terrains
 
 The following terrain types are currently supported: `grass`, `road`, `water`.
 
-#### Shape Types
+##### Shape Types
 
 The following shape types are currently supported:
 
-##### Solid
+###### Solid
 
 `shape: solid`
 
@@ -158,7 +166,7 @@ The following shape types are currently supported:
     ⣿⣿⣿⣿
     ⣿⣿⣿⣿
 
-##### Horizontal
+###### Horizontal
 
 `shape: horizontal`
 
@@ -169,7 +177,7 @@ When specifying the two terrains specify the terrain at the top first.
     ⢕⢕⢕⢕
     ⢕⢕⢕⢕
 
-##### Vertical
+###### Vertical
 
 `shape: vertical`
 
@@ -180,7 +188,7 @@ When specifying the terrains specify the terrain on the left first.
     ⣿⣿⢕⢕
     ⣿⣿⢕⢕
 
-##### Small Rounded Corners
+###### Small Rounded Corners
 
 `shape: top-left-small-rounded-corner`
 
@@ -198,7 +206,7 @@ When specifying the terrains specify the majority terrain first
 `shape: bottom-left-and-top-right-small-rounded-corner`
 `shape: top-left-and-bottom-right-small-rounded-corner`
 
-##### Big Rounded Corners
+###### Big Rounded Corners
 
 When specifying the terrains specify the terrain that is having the
 bite taken out of it first.
@@ -214,7 +222,7 @@ bite taken out of it first.
 `shape: top-left-big-rounded-corner`
 `shape: top-right-big-rounded-corner`
 
-#### Vertical Concave Elbows
+###### Vertical Concave Elbows
 
 A tile that transitions from a vertical tile to a diagonal tile.
 When specifying the terrains specify the terrain that is having the
@@ -231,7 +239,7 @@ bite taken out of it first.
 `shape: bottom-left-vertical-concave-elbow'
 `shape: bottom-right-vertical-concave-elbow'
 
-#### Horizontal Concave Elbows
+###### Horizontal Concave Elbows
 
 A tile that transitions from a horizontal tile to a diagonal tile.
 When specifying the terrains specify the terrain that is having the
@@ -248,7 +256,7 @@ bite taken out of it first.
 `shape: bottom-left-horizontal-concave-elbow'
 `shape: bottom-right-horizontal-concave-elbow'
 
-#### Vertical Convex Elbows
+###### Vertical Convex Elbows
 
 A tile that transitions from a vertical tile to a diagonal tile.
 When specifying the terrains specify the terrain that is having the
@@ -265,7 +273,7 @@ bite taken out of it first.
 `shape: bottom-left-vertical-convex-elbow'
 `shape: bottom-right-vertical-convex-elbow'
 
-#### Horizontal Convex Elbows
+###### Horizontal Convex Elbows
 
 A tile that transitions from a horizontal tile to a diagonal tile.
 When specifying the terrains specify the terrain that is having the
@@ -282,7 +290,7 @@ bite taken out of it first.
 `shape: bottom-left-horizontal-convex-elbow'
 `shape: bottom-right-horizontal-convex-elbow'
 
-#### Diagonal Corners
+###### Diagonal Corners
 
 When specifying the terrains specify the terrain that is having the
 bite taken out of it first.
@@ -297,6 +305,19 @@ bite taken out of it first.
 `shape: top-right-diagonal-corner'
 `shape: bottom-left-diagonal-corner'
 `shape: bottom-right-diagonal-corner'
+
+#### Foreground Tiles
+
+Each foreground tiles has:
+
+* An `index` mapping the tile in the PNG file.
+* An `object` field defining the name of the object that is
+  overlaid. Current internal names are `tree-canopy-left`,
+  `tree-canpoy-right`, `tree-trunk-left` and `tree-trunk-right`.
+* A `connectors` field. These connect other foreground tiles and are
+  not related to the background tile connectors. A value of `none`
+  indicates that it does not connect to any specific tile.
+* `is_background` is set to `false`.
 
 ### Running tessellation
 
@@ -318,11 +339,34 @@ This writes two files:
    `tiled_map.json`
    `tiled_map.png`
 
-The first file is a matrix of tile indices into the tile image. A `-1`
-indicates a missing tile and is rendered transparent in the PNG. Missing
-tiles are listed in `<output>_missing_tiles.log`.
+The first file is a matrix of tile-index arrays into the tile image. Each
+location initially contains one background index, for example `[18]`.
+An index of `-1` indicates a missing tile and is rendered transparent in the
+PNG. Missing tiles are listed in `<output>_missing_tiles.log`.
 
 The second file is an image of the entire map written as a PNG.
 
 Run `java -jar target/map_maker.jar tessellate --help` for available
+options.
+
+## Vegetate
+
+To overlay vegetation (currently just trees) on the map data run the
+following command:
+
+    java -jar target/map_maker.jar vegetate \
+        --tile-metadata tiles.json \
+        --tiled-map tiled_map.json \
+        --output vegetation_map
+
+This writes two files: 
+
+    `vegetation_map.json`
+    `vegetation_map.png`
+
+The command uses the `tiles.json` input file to look for foreground
+tiles of the following types: `tree-canopy-left`, `tree-canpoy-right`, 
+`tree-trunk-left`, `tree-trunk-right` and will use those to construct trees.
+
+Run `java -jar target/map_maker.jar vegetate --help` for available
 options.

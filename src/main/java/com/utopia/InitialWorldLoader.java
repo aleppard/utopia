@@ -20,18 +20,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.tukaani.xz.XZInputStream;
 
 /** Loads the bundled world into an empty tile database on startup. */
 @Component
 @RequiredArgsConstructor
-public class InitialWorldLoader implements ApplicationRunner {
+public class InitialWorldLoader implements SmartInitializingSingleton {
     private static final int BATCH_SIZE = 1000;
     private static final Logger log = LoggerFactory.getLogger(InitialWorldLoader.class);
 
@@ -39,17 +41,53 @@ public class InitialWorldLoader implements ApplicationRunner {
     private final ObjectMapper objectMapper;
     private final ConfigurationService configuration;
     private final MapService mapService;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
-    @Transactional
-    public void run(ApplicationArguments args) throws Exception {
-        if (Boolean.FALSE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM tiles)", Boolean.class))) {
+    public void afterSingletonsInstantiated() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            try {
+                initialise();
+            } catch (IOException | SQLException exception) {
+                throw new IllegalStateException("Could not initialise the bundled world", exception);
+            }
+        });
+    }
+
+    private void initialise() throws IOException, SQLException {
+        boolean hasTiles = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM tiles)", Boolean.class));
+        boolean hasMap = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM game_map)", Boolean.class));
+        if (!hasTiles) {
             loadWorld();
+        } else if (!hasMap && Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM tiles WHERE code = 'tile-0')", Boolean.class))) {
+            loadBundledMapFromExistingTiles();
         }
         if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM game_map)", Boolean.class))) {
             validateMapSize(mapService.getWidth(), mapService.getHeight(), configuration.getQuadSize());
         }
         loadAvatar();
+    }
+
+    private void loadBundledMapFromExistingTiles() throws IOException, SQLException {
+        HashMap<Integer, Long> tileIds = new HashMap<>();
+        Set<Integer> blockedIndexes = new HashSet<>();
+        jdbc.query("SELECT id, code, is_traverseable FROM tiles WHERE code LIKE 'tile-%'", rs -> {
+            String suffix = rs.getString("code").substring("tile-".length());
+            try {
+                int index = Integer.parseInt(suffix);
+                tileIds.put(index, rs.getLong("id"));
+                if (!rs.getBoolean("is_traverseable")) blockedIndexes.add(index);
+            } catch (NumberFormatException ignored) {
+                // Other tile codes do not refer to bundled sprite indices.
+            }
+        });
+        log.info("Bundled tiles exist but the map is empty. Loading the bundled map");
+        int cells = loadMap(tileIds, blockedIndexes);
+        mapService.load();
+        log.info("Loaded {} map cells", cells);
     }
 
     private void loadWorld() throws IOException, SQLException {
@@ -95,12 +133,14 @@ public class InitialWorldLoader implements ApplicationRunner {
         }
 
         HashMap<Integer, Long> tileIds = new HashMap<>();
-        Set<Integer> waterIndexes = new HashSet<>();
+        Set<Integer> blockedIndexes = new HashSet<>();
         for (JsonNode definition : definitions) {
             int index = definition.get("index").asInt();
             JsonNode terrain = definition.path("terrain");
             boolean water = containsWaterTerrain(terrain);
-            if (water) waterIndexes.add(index);
+            boolean tree = !definition.path("is_background").asBoolean(true)
+                    && definition.path("object").asText().startsWith("tree-");
+            if (water || tree) blockedIndexes.add(index);
             String code = "tile-" + index;
             String description = terrain.toString() + " " + definition.path("shape").asText();
             JsonNode connectors = definition.get("connectors");
@@ -113,7 +153,7 @@ public class InitialWorldLoader implements ApplicationRunner {
             jdbc.update("INSERT INTO tiles (tile_type, is_traverseable, north_connector_id, east_connector_id, "
                     + "south_connector_id, west_connector_id, code, image, description) "
                     + "VALUES (CAST(? AS tile_type), ?, ?, ?, ?, ?, ?, ?, ?)",
-                    water ? "water" : "land", !water,
+                    water ? "water" : "land", !water && !tree,
                     connectorIds.get(connectorCode(connectors, 0)),
                     connectorIds.get(connectorCode(connectors, 1)),
                     connectorIds.get(connectorCode(connectors, 2)),
@@ -125,7 +165,7 @@ public class InitialWorldLoader implements ApplicationRunner {
 
         if (Boolean.FALSE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM game_map)", Boolean.class))) {
             log.info("Loading the bundled map");
-            int cells = loadMap(tileIds, waterIndexes);
+            int cells = loadMap(tileIds, blockedIndexes);
             mapService.load();
             log.info("Loaded {} map cells", cells);
         }
@@ -185,13 +225,33 @@ public class InitialWorldLoader implements ApplicationRunner {
         }
     }
 
-    private int loadMap(HashMap<Integer, Long> tileIds, Set<Integer> waterIndexes) throws IOException, SQLException {
+    private int loadMap(HashMap<Integer, Long> tileIds, Set<Integer> blockedIndexes) throws IOException, SQLException {
+        try (InputStream stream = openMapResource(
+                new ClassPathResource("assets/map.json.xz"),
+                new ClassPathResource("assets/map.json"))) {
+            return loadMap(stream, tileIds, blockedIndexes);
+        }
+    }
+
+    static InputStream openMapResource(Resource compressed, Resource plain) throws IOException {
+        if (!compressed.exists()) return plain.getInputStream();
+        InputStream raw = compressed.getInputStream();
+        try {
+            return new XZInputStream(raw);
+        } catch (IOException | RuntimeException exception) {
+            raw.close();
+            throw exception;
+        }
+    }
+
+    int loadMap(InputStream stream, HashMap<Integer, Long> tileIds, Set<Integer> blockedIndexes)
+            throws IOException, SQLException {
         java.sql.Connection connection = DataSourceUtils.getConnection(
                 java.util.Objects.requireNonNull(jdbc.getDataSource()));
-        try (InputStream stream = new ClassPathResource("assets/map.json").getInputStream();
-             JsonParser parser = objectMapper.getFactory().createParser(stream);
+        try (JsonParser parser = objectMapper.getFactory().createParser(stream);
              PreparedStatement statement = connection.prepareStatement(
-                     "INSERT INTO game_map (x, y, base_tile_id, is_traverseable) VALUES (?, ?, ?, ?)")) {
+                     "INSERT INTO game_map (x, y, base_tile_id, overlay_tile1_id, overlay_tile2_id, "
+                     + "overlay_tile3_id, is_traverseable) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
             if (parser.nextToken() != JsonToken.START_ARRAY) {
                 throw new IllegalStateException("Bundled map must be an array of rows");
             }
@@ -204,18 +264,20 @@ public class InitialWorldLoader implements ApplicationRunner {
                 }
                 int x = 0;
                 while (parser.nextToken() != JsonToken.END_ARRAY) {
-                    if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT) {
-                        throw new IllegalStateException("Invalid tile index at " + x + ", " + y);
-                    }
-                    int index = parser.getIntValue();
-                    Long tileId = tileIds.get(index);
-                    if (tileId == null) {
-                        throw new IllegalStateException("Unknown tile index " + index + " at " + x + ", " + y);
-                    }
+                    int[] indexes = readCellIndexes(parser, x, y);
                     statement.setInt(1, x);
                     statement.setInt(2, y);
-                    statement.setLong(3, tileId);
-                    statement.setBoolean(4, !waterIndexes.contains(index));
+                    for (int layer = 0; layer < 4; layer++) {
+                        if (layer < indexes.length) {
+                            Long tileId = tileIds.get(indexes[layer]);
+                            if (tileId == null) throw new IllegalStateException(
+                                    "Unknown tile index " + indexes[layer] + " at " + x + ", " + y);
+                            statement.setLong(3 + layer, tileId);
+                        } else {
+                            statement.setNull(3 + layer, java.sql.Types.BIGINT);
+                        }
+                    }
+                    statement.setBoolean(7, isCellTraverseable(indexes, blockedIndexes));
                     statement.addBatch();
                     if (++pending == BATCH_SIZE) {
                         statement.executeBatch();
@@ -234,5 +296,25 @@ public class InitialWorldLoader implements ApplicationRunner {
         } finally {
             DataSourceUtils.releaseConnection(connection, jdbc.getDataSource());
         }
+    }
+
+    static int[] readCellIndexes(JsonParser parser, int x, int y) throws IOException {
+        if (parser.currentToken() == JsonToken.VALUE_NUMBER_INT) {
+            return new int[] {parser.getIntValue()};
+        }
+        if (parser.currentToken() != JsonToken.START_ARRAY)
+            throw new IllegalStateException("Invalid tile index at " + x + ", " + y);
+        java.util.ArrayList<Integer> indexes = new java.util.ArrayList<>(4);
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT || indexes.size() == 4)
+                throw new IllegalStateException("Invalid tile layers at " + x + ", " + y);
+            indexes.add(parser.getIntValue());
+        }
+        if (indexes.isEmpty()) throw new IllegalStateException("Empty tile layers at " + x + ", " + y);
+        return indexes.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    static boolean isCellTraverseable(int[] indexes, Set<Integer> blockedIndexes) {
+        return java.util.Arrays.stream(indexes).noneMatch(blockedIndexes::contains);
     }
 }

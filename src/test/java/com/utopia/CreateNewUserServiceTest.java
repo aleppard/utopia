@@ -17,6 +17,33 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 public class CreateNewUserServiceTest {
     @Test
+    public void prefersNearestTraversableRoadOverWalkableCenter() {
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+                "utopia", "");
+        new ResourceDatabasePopulator(new ClassPathResource("database/h2-schema.sql")).execute(dataSource);
+        JdbcTemplate template = new JdbcTemplate(dataSource);
+        JdbcClient jdbc = JdbcClient.create(dataSource);
+        template.update("INSERT INTO tiles (tile_type, is_traverseable, code, description) "
+                + "VALUES (CAST(? AS tile_type), ?, ?, ?)", "land", true, "grass", "grass solid");
+        template.update("INSERT INTO tiles (tile_type, is_traverseable, code, description) "
+                + "VALUES (CAST(? AS tile_type), ?, ?, ?)", "land", true, "road", "road solid");
+        long grass = template.queryForObject("SELECT id FROM tiles WHERE code = 'grass'", Long.class);
+        long road = template.queryForObject("SELECT id FROM tiles WHERE code = 'road'", Long.class);
+        for (int y = 0; y < 5; y++) for (int x = 0; x < 5; x++) {
+            template.update("INSERT INTO game_map (x, y, base_tile_id, is_traverseable) VALUES (?, ?, ?, ?)",
+                    x, y, (x == 1 && y == 2) || (x == 4 && y == 2) ? road : grass,
+                    !(x == 1 && y == 2));
+        }
+        TileService tiles = new TileService(jdbc, new TileConnectorService(jdbc));
+        MapService map = new MapService(jdbc, template, tiles);
+        map.load();
+        assertTrue(map.isTraverseable(2, 2));
+        assertEquals(4, map.findSpawnLocation()[0]);
+        assertEquals(2, map.findSpawnLocation()[1]);
+    }
+
+    @Test
     public void placesNewUserOnTraversableTileNearMapCenter() {
         DriverManagerDataSource dataSource = new DriverManagerDataSource(
                 "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
