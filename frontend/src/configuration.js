@@ -4,8 +4,8 @@
 // @todo Rename to FRAME_RATE when we animate the background image.
 export const MOVE_FRAME_COUNT_PER_SECOND = 60;
 
-// Number of pixels to move avatar per frame. Should be a divisor of
-// the tile size.
+// Distance to move the avatar per frame. Diagonal movement uses fractional
+// pixels on each axis to keep the same total speed as straight movement.
 export const MOVE_PIXEL_COUNT = 4;
 
 // Width and height of tile in pixels.

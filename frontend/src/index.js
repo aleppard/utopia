@@ -8,7 +8,7 @@ import {AvatarImages} from './avatar-images';
 import {directionFromGamepad, viewFromGamepad} from './gamepad';
 import {Session} from './session';
 import {TileImages} from './tile-images';
-import {clampViewAxis} from './view';
+import {clampViewToWholePixels} from './view';
 
 // Offset of view from start of map.
 var viewPixelX = null;
@@ -39,6 +39,7 @@ var targetMovePath = null;
 
 var move_interval = null;
 var keyboardDirection = null;
+const pressedArrowKeys = new Set();
 var gamepadDirection = null;
 var lastViewTileX = null;
 var lastViewTileY = null;
@@ -46,12 +47,12 @@ var lastViewTileY = null;
 var isMapMissingTiles = false;
 
 function clampView() {
-    viewPixelX = clampViewAxis(viewPixelX, avatarPixelX, screen_width,
-                               session.map.width * Configuration.TILE_SIZE,
-                               Configuration.TILE_SIZE);
-    viewPixelY = clampViewAxis(viewPixelY, avatarPixelY, screen_height,
-                               session.map.height * Configuration.TILE_SIZE,
-                               Configuration.TILE_SIZE);
+    viewPixelX = clampViewToWholePixels(viewPixelX, avatarPixelX, screen_width,
+                                       session.map.width * Configuration.TILE_SIZE,
+                                       Configuration.TILE_SIZE);
+    viewPixelY = clampViewToWholePixels(viewPixelY, avatarPixelY, screen_height,
+                                       session.map.height * Configuration.TILE_SIZE,
+                                       Configuration.TILE_SIZE);
 }
 
 function loadNearbyRegions(x, y) {
@@ -277,13 +278,13 @@ function drawAvatar() {
                   avatarRegion.startY,
                   avatarRegion.width,
                   avatarRegion.height,
-                  avatarPixelX - viewPixelX,
-                  avatarPixelY - viewPixelY,
+                  Math.round(avatarPixelX) - viewPixelX,
+                  Math.round(avatarPixelY) - viewPixelY,
                   Configuration.TILE_SIZE,
                   Configuration.TILE_SIZE);    
 }
 
-function moveAvatar(avatar_direction) {
+function moveAvatar(avatar_direction, waypoint = null) {
     lastAvatarDirection = avatar_direction;
 
     var element = document.getElementById('main')
@@ -295,53 +296,40 @@ function moveAvatar(avatar_direction) {
 
     var new_viewPixelX = viewPixelX
     var new_viewPixelY = viewPixelY
+    const oldViewPixelX = viewPixelX;
+    const oldViewPixelY = viewPixelY;
     
-    if (avatar_direction == Direction.NORTH) {
-        if (avatarPixelY > 0) {
-            new_avatarPixelY = new_avatarPixelY - Configuration.MOVE_PIXEL_COUNT
-            
-            if (viewPixelY > 0 && Math.round((avatarPixelY - viewPixelY) / Configuration.TILE_SIZE) < avatar_margin) {
-                new_viewPixelY -= Configuration.MOVE_PIXEL_COUNT;
-                move_view = true;
-            }
-        }
-    }
-    else if (avatar_direction == Direction.WEST) {
-        if (avatarPixelX > 0) {
-            new_avatarPixelX = new_avatarPixelX - Configuration.MOVE_PIXEL_COUNT
-            
-            if (viewPixelX > 0 && Math.round((avatarPixelX - viewPixelX) / Configuration.TILE_SIZE) < avatar_margin) {
-                new_viewPixelX -= Configuration.MOVE_PIXEL_COUNT;
-                move_view = true;
-            }
-        }
-    }
-    else if (avatar_direction == Direction.SOUTH) {
-        if (avatarPixelY < session.map.height * Configuration.TILE_SIZE) {
-            new_avatarPixelY = new_avatarPixelY + Configuration.MOVE_PIXEL_COUNT
-
-            if (viewPixelY < (session.map.height * Configuration.TILE_SIZE - screen_height)) {
-                if ((view_height - Math.round((avatarPixelY - viewPixelY) / Configuration.TILE_SIZE)) < avatar_margin) {
-                    new_viewPixelY += Configuration.MOVE_PIXEL_COUNT;
-                    move_view = true;
-                }
-            }
-        }
-    }
-    else {
-        if (avatarPixelX < session.map.width * Configuration.TILE_SIZE) {
-            new_avatarPixelX = new_avatarPixelX + Configuration.MOVE_PIXEL_COUNT
-
-            if (viewPixelX < (session.map.width * Configuration.TILE_SIZE - screen_width)) {
-                if ((view_width - Math.round((avatarPixelX - viewPixelX) / Configuration.TILE_SIZE)) < avatar_margin) {
-                    new_viewPixelX += Configuration.MOVE_PIXEL_COUNT;
-                    move_view = true;
-                }
-            }
-        }
+    const [axisX, axisY] = Direction.toAxes(avatar_direction);
+    const [stepX, stepY] = Direction.step(avatar_direction, Configuration.MOVE_PIXEL_COUNT);
+    new_avatarPixelX = Math.max(0, Math.min(avatarPixelX + stepX,
+        (session.map.width - 1) * Configuration.TILE_SIZE));
+    new_avatarPixelY = Math.max(0, Math.min(avatarPixelY + stepY,
+        (session.map.height - 1) * Configuration.TILE_SIZE));
+    if (waypoint) {
+        // A fractional diagonal step can pass a tile-aligned waypoint.
+        // Clamp the final step so the path can advance exactly to that tile.
+        new_avatarPixelX = stepX < 0 ? Math.max(new_avatarPixelX, waypoint[0]) :
+                           stepX > 0 ? Math.min(new_avatarPixelX, waypoint[0]) : new_avatarPixelX;
+        new_avatarPixelY = stepY < 0 ? Math.max(new_avatarPixelY, waypoint[1]) :
+                           stepY > 0 ? Math.min(new_avatarPixelY, waypoint[1]) : new_avatarPixelY;
     }
 
-    if (isTraverseable(new_avatarPixelX, new_avatarPixelY)) {
+    if (stepX < 0 && Math.round((avatarPixelX - viewPixelX) / Configuration.TILE_SIZE) < avatar_margin) {
+        new_viewPixelX += stepX;
+    } else if (stepX > 0 && view_width - Math.round((avatarPixelX - viewPixelX) / Configuration.TILE_SIZE) < avatar_margin) {
+        new_viewPixelX += stepX;
+    }
+    if (stepY < 0 && Math.round((avatarPixelY - viewPixelY) / Configuration.TILE_SIZE) < avatar_margin) {
+        new_viewPixelY += stepY;
+    } else if (stepY > 0 && view_height - Math.round((avatarPixelY - viewPixelY) / Configuration.TILE_SIZE) < avatar_margin) {
+        new_viewPixelY += stepY;
+    }
+
+    // A diagonal cannot pass through the corner of either adjoining tile.
+    if (isTraverseable(new_avatarPixelX, new_avatarPixelY) &&
+        (axisX === 0 || axisY === 0 ||
+         (isTraverseable(new_avatarPixelX, avatarPixelY) &&
+          isTraverseable(avatarPixelX, new_avatarPixelY)))) {
         var oldAvatarPixelX = avatarPixelX
         var oldAvatarPixelY = avatarPixelY
 
@@ -354,7 +342,7 @@ function moveAvatar(avatar_direction) {
         viewPixelX = new_viewPixelX
         viewPixelY = new_viewPixelY
         clampView();
-        move_view = viewPixelX !== new_viewPixelX || viewPixelY !== new_viewPixelY || move_view;
+        move_view = viewPixelX !== oldViewPixelX || viewPixelY !== oldViewPixelY;
 
         var newTilesSeen =
             session.traversal.updateTilesSeen(avatarX, avatarY);
@@ -406,6 +394,10 @@ function moveAvatarTowardsTarget() {
         moveAvatar(targetMoveDirection);
     }
     else {
+        if (!targetMovePath || targetMovePath.length === 0) {
+            stopMovingAvatar();
+            return;
+        }
         // Remove the next waypoint on the path if we've reached it.
         var nextWaypoint = targetMovePath[0];
         if (avatarPixelX == nextWaypoint[0] &&
@@ -417,7 +409,7 @@ function moveAvatarTowardsTarget() {
             // Move towards the next if there is any.
             nextWaypoint = targetMovePath[0];
             moveAvatar(Direction.find([avatarPixelX, avatarPixelY],
-                                      nextWaypoint))
+                                      nextWaypoint), nextWaypoint)
         }
         else {
             // We can stop if we are already there.            
@@ -455,8 +447,12 @@ function startMovingAvatarTowardsPosition(x, y) {
     var avatarEndX = Math.floor((viewPixelX + x) / Configuration.TILE_SIZE) - startX;
     var avatarEndY = Math.floor((viewPixelY + y) / Configuration.TILE_SIZE) - startY;
 
-    // @todo There is a bug here where avatarEndX/Y may be past local search
-    // window. We should expand the window and/or ignore the request.
+    if (avatarStartX < 0 || avatarStartY < 0 || avatarEndX < 0 || avatarEndY < 0 ||
+        avatarStartX >= view_width || avatarStartY >= view_height ||
+        avatarEndX >= view_width || avatarEndY >= view_height) return;
+
+    if (!session.traversal.hasSeenTile(avatarEndX + startX, avatarEndY + startY) ||
+        !session.map.isTileTraverseable(avatarEndX + startX, avatarEndY + startY)) return;
     
     // Use the A-Star algorithm to find a path between the avatar's
     // current position and the given position.
@@ -465,7 +461,7 @@ function startMovingAvatarTowardsPosition(x, y) {
         [avatarStartX, avatarStartY],
         [avatarEndX, avatarEndY],
         {
-            rightAngle:true,
+            rightAngle:false,
             optimalResult:false
         }
     );
@@ -563,23 +559,10 @@ function stopMovingAvatar() {
     }
 }
 
-/**
- * Convert an array key code (i.e. up, down, left, right) to a direction
- * that we should move in (e.g. north, south, east, west).
- */
-function arrowKeyToDirection(keyCode) {
-    if (keyCode == Key.ARROW_UP) {    
-        return Direction.NORTH;
-    }
-    else if (keyCode == Key.ARROW_DOWN) {
-        return Direction.SOUTH;
-    }
-    else if (keyCode == Key.ARROW_LEFT) {
-        return Direction.WEST;
-    }
-    else {
-        return Direction.EAST;
-    }
+function directionFromPressedArrowKeys() {
+    return Direction.fromAxes(
+        Number(pressedArrowKeys.has(Key.ARROW_RIGHT)) - Number(pressedArrowKeys.has(Key.ARROW_LEFT)),
+        Number(pressedArrowKeys.has(Key.ARROW_DOWN)) - Number(pressedArrowKeys.has(Key.ARROW_UP)));
 }
 
 function keyPressed(event) {   
@@ -587,7 +570,8 @@ function keyPressed(event) {
 
     if (Key.isArrowKey(event.keyCode)) {
         event.preventDefault();
-        keyboardDirection = arrowKeyToDirection(event.keyCode);
+        pressedArrowKeys.add(String(event.keyCode));
+        keyboardDirection = directionFromPressedArrowKeys();
         updateDirectionalMovement();
     }
 }
@@ -595,10 +579,9 @@ function keyPressed(event) {
 function keyReleased(event) {
     if (Key.isArrowKey(event.keyCode)) {
         event.preventDefault();
-        if (keyboardDirection === arrowKeyToDirection(event.keyCode)) {
-            keyboardDirection = null;
-            updateDirectionalMovement();
-        }
+        pressedArrowKeys.delete(String(event.keyCode));
+        keyboardDirection = directionFromPressedArrowKeys();
+        updateDirectionalMovement();
     }
 }
 
@@ -672,6 +655,7 @@ load().then(() => {
     
     window.addEventListener("resize", windowResized);
     window.addEventListener("blur", () => {
+        pressedArrowKeys.clear();
         keyboardDirection = null;
         gamepadDirection = null;
         stopMovingAvatar();

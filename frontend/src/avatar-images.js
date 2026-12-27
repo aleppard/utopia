@@ -33,6 +33,11 @@ export class AvatarImages {
             if (direction === Direction.WEST) return 0;
             if (direction === Direction.EAST) return 1;
             if (direction === Direction.NORTH) return 2;
+            if (direction === Direction.SOUTH) return 3;
+            if (direction === Direction.NORTH_WEST) return 4;
+            if (direction === Direction.NORTH_EAST) return 5;
+            if (direction === Direction.SOUTH_WEST) return 6;
+            if (direction === Direction.SOUTH_EAST) return 7;
             return 3;
         }
 

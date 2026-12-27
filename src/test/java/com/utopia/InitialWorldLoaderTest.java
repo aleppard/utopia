@@ -33,6 +33,18 @@ import org.tukaani.xz.XZOutputStream;
 
 public class InitialWorldLoaderTest {
     @Test
+    public void acceptsAllDiagonalFacingDirections() {
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+                "utopia", "");
+        new ResourceDatabasePopulator(new ClassPathResource("database/h2-schema.sql")).execute(dataSource);
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        for (String direction : new String[] {"northwest", "northeast", "southwest", "southeast"}) {
+            assertEquals(direction, jdbc.queryForObject("SELECT CAST(? AS direction_type)", String.class, direction));
+        }
+    }
+
+    @Test
     public void readsCompressedMapAndFallsBackToPlainJson() throws Exception {
         byte[] plain = "[[1]]".getBytes(StandardCharsets.UTF_8);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -165,7 +177,7 @@ public class InitialWorldLoaderTest {
         assertArrayEquals(expected, actual);
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(actual));
         assertEquals(128, image.getWidth());
-        assertEquals(128, image.getHeight());
+        assertEquals(256, image.getHeight());
         assertEquals(1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM avatars", Integer.class));
 
         loader.afterSingletonsInstantiated();

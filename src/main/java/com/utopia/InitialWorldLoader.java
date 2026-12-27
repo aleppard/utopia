@@ -182,8 +182,8 @@ public class InitialWorldLoader implements SmartInitializingSingleton {
         }
         BufferedImage avatar = ImageIO.read(new ByteArrayInputStream(image));
         int tileSize = configuration.getTileSize();
-        if (avatar == null || avatar.getWidth() != 4 * tileSize || avatar.getHeight() != 4 * tileSize) {
-            throw new IllegalStateException("Bundled avatar must have four frames in each of four direction rows");
+        if (avatar == null || avatar.getWidth() != 4 * tileSize || avatar.getHeight() != 8 * tileSize) {
+            throw new IllegalStateException("Bundled avatar must have four frames in each of eight direction rows");
         }
 
         jdbc.update("INSERT INTO avatars (avatar_type, image, description) "

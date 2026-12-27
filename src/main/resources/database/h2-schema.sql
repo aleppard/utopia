@@ -1,4 +1,4 @@
-CREATE DOMAIN IF NOT EXISTS direction_type AS VARCHAR(5) CHECK (VALUE IN ('north', 'east', 'south', 'west'));
+CREATE DOMAIN IF NOT EXISTS direction_type AS VARCHAR(10) CHECK (VALUE IN ('north', 'east', 'south', 'west', 'northwest', 'northeast', 'southwest', 'southeast'));
 CREATE DOMAIN IF NOT EXISTS tile_type AS VARCHAR(5) CHECK (VALUE IN ('land', 'water'));
 CREATE DOMAIN IF NOT EXISTS avatar_type AS VARCHAR(4) CHECK (VALUE = 'user');
 

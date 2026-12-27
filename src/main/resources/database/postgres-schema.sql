@@ -1,5 +1,4 @@
--- @todo Add north-east, north-west etc for diagonal movements.
-DO $$ BEGIN CREATE TYPE direction_type AS ENUM ('north', 'east', 'south', 'west'); EXCEPTION WHEN duplicate_object THEN NULL; END $$@@
+DO $$ BEGIN CREATE TYPE direction_type AS ENUM ('north', 'east', 'south', 'west', 'northwest', 'northeast', 'southwest', 'southeast'); EXCEPTION WHEN duplicate_object THEN NULL; END $$@@
 
 DO $$ BEGIN CREATE TYPE tile_type AS ENUM ('land', 'water'); EXCEPTION WHEN duplicate_object THEN NULL; END $$@@
 
