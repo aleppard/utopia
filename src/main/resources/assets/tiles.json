@@ -806,7 +806,7 @@
     "connectors": [
       "none",
       "tree-canopy-horizontal",
-      "tree-left-vertical",
+      "tree-trunk-left-vertical",
       "none"
     ],
     "is_background": false
@@ -817,7 +817,7 @@
     "connectors": [
       "none",
       "none",
-      "tree-right-vertical",
+      "tree-trunk-right-vertical",
       "tree-canopy-horizontal"
     ],
     "is_background": false
@@ -826,7 +826,7 @@
     "index": 59,
     "object": "tree-trunk-left",
     "connectors": [
-      "tree-left-vertical",
+      "tree-trunk-left-vertical",
       "tree-trunk-horizontal",
       "none",  
       "none"
@@ -837,11 +837,33 @@
     "index": 60,
     "object": "tree-trunk-right",
     "connectors": [
-      "tree-right-vertical",
+      "tree-trunk-right-vertical",
       "none",
       "none",  
       "tree-trunk-horizontal"
     ],
     "is_background": false
-  }    
+  },
+  {
+    "index": 61,
+    "object": "tree-trunk-upper-left-and-canopy-lower-right",
+    "connectors": [
+      "tree-trunk-right-vertical",
+      "tree-canopy-horizontal",
+      "tree-trunk-left-vertical",
+      "tree-trunk-horizontal"
+    ],
+    "is_background": false
+  },
+  {
+    "index": 62,
+    "object": "tree-canopy-lower-left-and-trunk-upper-right",
+    "connectors": [
+      "tree-trunk-left-vertical",
+      "tree-trunk-horizontal",
+      "tree-trunk-right-vertical",
+      "tree-canopy-horizontal"
+    ],
+    "is_background": false
+  }
 ]

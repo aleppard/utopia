@@ -312,8 +312,10 @@ Each foreground tiles has:
 
 * An `index` mapping the tile in the PNG file.
 * An `object` field defining the name of the object that is
-  overlaid. Current internal names are `tree-canopy-left`,
-  `tree-canpoy-right`, `tree-trunk-left` and `tree-trunk-right`.
+  overlaid. Current supported names are `tree-canopy-left`,
+  `tree-canopy-right`, `tree-trunk-left`, `tree-trunk-right`,
+  `tree-trunk-upper-left-and-canopy-lower-right` and
+  `tree-canopy-lower-left-and-trunk-upper-right`
 * A `connectors` field. These connect other foreground tiles and are
   not related to the background tile connectors. A value of `none`
   indicates that it does not connect to any specific tile.
@@ -365,8 +367,14 @@ This writes two files:
     `vegetation_map.png`
 
 The command uses the `tiles.json` input file to look for foreground
-tiles of the following types: `tree-canopy-left`, `tree-canpoy-right`, 
-`tree-trunk-left`, `tree-trunk-right` and will use those to construct trees.
+tiles of the following types: `tree-canopy-left`, `tree-canopy-right`,
+`tree-trunk-left`, `tree-trunk-right`,
+`tree-trunk-upper-left-and-canopy-lower-right` and
+`tree-canopy-lower-left-and-trunk-upper-right` and will use those to
+construct trees.
+
+When four trees fill a 4×4 area, the two shared sprites fill the surrounded
+centre tiles. Trees on the forest edge keep the original four sprites.
 
 Run `java -jar target/map_maker.jar vegetate --help` for available
 options.
