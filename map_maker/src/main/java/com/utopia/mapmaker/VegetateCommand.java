@@ -46,8 +46,7 @@ final class VegetateCommand implements Callable<Integer> {
     private static final String[] TREE_PARTS = {
         "tree-canopy-left", "tree-canopy-right", "tree-trunk-left", "tree-trunk-right"
     };
-    private static final String SHARED_LEFT = "tree-trunk-upper-left-and-canopy-lower-right";
-    private static final String SHARED_RIGHT = "tree-canopy-lower-left-and-trunk-upper-right";
+    private static final int MAX_CELL_LAYERS = 5; // Background plus four overlapping trees.
 
     @Override public Integer call() throws IOException {
         if (forestCount < 1) invalid("--forest-count must be positive");
@@ -85,11 +84,6 @@ final class VegetateCommand implements Callable<Integer> {
                 .orElseThrow(() -> new CommandLine.ParameterException(spec.commandLine(),
                     "Missing foreground tile " + TREE_PARTS[part]));
         }
-        Integer sharedLeft = foregroundIndex(tiles, SHARED_LEFT);
-        Integer sharedRight = foregroundIndex(tiles, SHARED_RIGHT);
-        if ((sharedLeft == null) != (sharedRight == null))
-            invalid("Both shared tree tiles must be defined together");
-
         int width = map[0].length, height = map.length;
         int maxIndex = tiles.keySet().stream().mapToInt(Integer::intValue).max().orElseThrow();
         int size = tileSize == null ? inferSize(sheet, maxIndex) : tileSize;
@@ -97,6 +91,7 @@ final class VegetateCommand implements Callable<Integer> {
             || maxIndex >= (long) (sheet.getWidth() / size) * (sheet.getHeight() / size))
             invalid("Tile indices do not fit the tile image at size " + size);
         List<Integer> grass = new ArrayList<>();
+        boolean[] solidGrass = new boolean[width * height];
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
             int[] cell = map[y][x];
             for (int i = 0; i < cell.length; i++) {
@@ -105,19 +100,21 @@ final class VegetateCommand implements Callable<Integer> {
                 if (tile == null || tile.background != (i == 0))
                     invalid("Invalid tile index " + cell[i] + " at " + x + ", " + y);
             }
-            if (isGrass(cell, tiles)) grass.add(y * width + x);
+            if (isGrass(cell, tiles)) {
+                int location = y * width + x;
+                grass.add(location);
+                solidGrass[location] = true;
+            }
         }
-        int target = (int) Math.ceil(grass.size() * treeCoverage / 400.0);
+        int target = (int) Math.ceil(grass.size() * treeCoverage / 100.0);
         long effectiveSeed = seed == null ? ThreadLocalRandom.current().nextLong() : seed;
         SplittableRandom random = new SplittableRandom(effectiveSeed);
-        int sharedTrees = 0;
+        int treeCount = 0;
+        int coveredGrass = 0;
         if (target > 0) {
             if (grass.isEmpty()) invalid("No solid grass cells can hold trees");
-            // A 2x2 lattice keeps every tree separate while allowing exact placement counts.
-            List<int[]> candidates = bestLattice(map, tiles);
-            if (candidates.size() < target)
-                invalid("Requested coverage needs " + target + " trees, but only "
-                    + candidates.size() + " complete tree sites are available");
+            List<int[]> candidates = treeSites(map, tiles);
+            if (candidates.isEmpty()) invalid("No complete tree sites are available");
             Forest[] forests = new Forest[forestCount];
             double baseSize = Math.sqrt((double) grass.size() / forestCount / (4 * Math.PI));
             for (int i = 0; i < forests.length; i++) {
@@ -137,33 +134,43 @@ final class VegetateCommand implements Callable<Integer> {
                 sites.add(new Site(candidate[0], candidate[1], weight * (0.8 + random.nextDouble() * 0.4)));
             }
             sites.sort(Comparator.comparingDouble(Site::score).reversed());
-            for (int i = 0; i < target; i++) {
-                Site site = sites.get(i);
+            boolean[] covered = new boolean[solidGrass.length];
+            List<Site> selected = new ArrayList<>();
+            for (Site site : sites) {
+                selected.add(site);
+                coveredGrass += cover(covered, solidGrass, site.y * width + site.x);
+                coveredGrass += cover(covered, solidGrass, site.y * width + site.x + 1);
+                coveredGrass += cover(covered, solidGrass, (site.y + 1) * width + site.x);
+                coveredGrass += cover(covered, solidGrass, (site.y + 1) * width + site.x + 1);
+                if (coveredGrass >= target) break;
+            }
+            if (coveredGrass < target)
+                invalid("Requested coverage needs " + target + " solid grass cells, but only "
+                    + coveredGrass + " can be covered by complete trees");
+            // Later layers draw above earlier ones. Southern trees go on top;
+            // even start columns take priority over odd columns on the same row.
+            selected.sort(Comparator.comparingInt(Site::y)
+                .thenComparingInt(site -> site.x % 2 == 0 ? 1 : 0)
+                .thenComparingInt(Site::x));
+            for (Site site : selected) {
                 map[site.y][site.x] = append(map[site.y][site.x], tree[0]);
                 map[site.y][site.x + 1] = append(map[site.y][site.x + 1], tree[1]);
                 map[site.y + 1][site.x] = append(map[site.y + 1][site.x], tree[2]);
                 map[site.y + 1][site.x + 1] = append(map[site.y + 1][site.x + 1], tree[3]);
             }
-            if (sharedLeft != null)
-                sharedTrees = fillForestInteriors(map, tiles, tree, sharedLeft, sharedRight);
+            treeCount = selected.size();
         }
         Path parent = result.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
         writeMap(result, map);
         TessellateCommand.writeLayeredPng(preview, map, sheet, size);
-        spec.commandLine().getOut().printf("Seed: %d%nTrees: %d%nTiles JSON: %s%nPNG: %s%n",
-            effectiveSeed, target + sharedTrees, result, preview);
+        spec.commandLine().getOut().printf("Seed: %d%nTrees: %d%nCovered grass: %d/%d%nTiles JSON: %s%nPNG: %s%n",
+            effectiveSeed, treeCount, coveredGrass, grass.size(), result, preview);
         return CommandLine.ExitCode.OK;
     }
 
     private void invalid(String message) {
         throw new CommandLine.ParameterException(spec.commandLine(), message);
-    }
-
-    private static Integer foregroundIndex(Map<Integer, Tile> tiles, String object) {
-        return tiles.values().stream()
-            .filter(tile -> !tile.background && object.equals(tile.object))
-            .map(tile -> tile.index).findFirst().orElse(null);
     }
 
     private static boolean isGrass(int[] cell, Map<Integer, Tile> tiles) {
@@ -177,30 +184,10 @@ final class VegetateCommand implements Callable<Integer> {
             && tile.terrain != null && tile.terrain.equals(List.of("grass"));
     }
 
-    private static int fillForestInteriors(int[][][] map, Map<Integer, Tile> tiles,
-                                           int[] tree, int sharedLeft, int sharedRight) {
-        int count = 0;
-        for (int y = 1; y + 2 < map.length; y++) for (int x = 1; x + 2 < map[y].length; x++) {
-            if (!hasOverlay(map[y][x], tree[3]) || !hasOverlay(map[y][x + 1], tree[2])
-                || !hasOverlay(map[y + 1][x], tree[1]) || !hasOverlay(map[y + 1][x + 1], tree[0])
-                || !hasSolidGrassBase(map[y + 1][x], tiles)
-                || !hasSolidGrassBase(map[y + 1][x + 1], tiles)) continue;
-            boolean surrounded = true;
-            for (int yy = y - 1; yy <= y + 2 && surrounded; yy++)
-                for (int xx = x - 1; xx <= x + 2; xx++)
-                    if (map[yy][xx].length < 2) { surrounded = false; break; }
-            if (!surrounded) continue;
-            map[y][x][1] = sharedLeft;
-            map[y][x + 1][1] = sharedRight;
-            map[y + 1][x][1] = sharedRight;
-            map[y + 1][x + 1][1] = sharedLeft;
-            count++;
-        }
-        return count;
-    }
-
-    private static boolean hasOverlay(int[] cell, int index) {
-        return cell.length == 2 && cell[1] == index;
+    private static int cover(boolean[] covered, boolean[] solidGrass, int location) {
+        if (!solidGrass[location] || covered[location]) return 0;
+        covered[location] = true;
+        return 1;
     }
 
     private static boolean canHoldCanopy(int[] cell, Map<Integer, Tile> tiles) {
@@ -211,18 +198,14 @@ final class VegetateCommand implements Callable<Integer> {
             && tile.terrain.contains("grass") && tile.terrain.contains("water");
     }
 
-    private static List<int[]> bestLattice(int[][][] map, Map<Integer, Tile> tiles) {
-        List<int[]> best = List.of();
+    private static List<int[]> treeSites(int[][][] map, Map<Integer, Tile> tiles) {
+        List<int[]> sites = new ArrayList<>();
         int height = map.length, width = map[0].length;
-        for (int oy = 0; oy < 2; oy++) for (int ox = 0; ox < 2; ox++) {
-            List<int[]> sites = new ArrayList<>();
-            for (int y = oy; y + 1 < height; y += 2) for (int x = ox; x + 1 < width; x += 2)
-                if (canHoldCanopy(map[y][x], tiles) && canHoldCanopy(map[y][x + 1], tiles)
-                    && isGrass(map[y + 1][x], tiles) && isGrass(map[y + 1][x + 1], tiles))
-                    sites.add(new int[] {x, y});
-            if (sites.size() > best.size()) best = sites;
-        }
-        return best;
+        for (int y = 0; y + 1 < height; y++) for (int x = 0; x + 1 < width; x++)
+            if (canHoldCanopy(map[y][x], tiles) && canHoldCanopy(map[y][x + 1], tiles)
+                && isGrass(map[y + 1][x], tiles) && isGrass(map[y + 1][x + 1], tiles))
+                sites.add(new int[] {x, y});
+        return sites;
     }
 
     private static int[] append(int[] cell, int index) {
@@ -252,7 +235,8 @@ final class VegetateCommand implements Callable<Integer> {
                             throw new IOException("Invalid tile index in " + path);
                         cell.add(parser.getIntValue());
                     }
-                    if (cell.isEmpty() || cell.size() > 4) throw new IOException("Invalid tile count in " + path);
+                    if (cell.isEmpty() || cell.size() > MAX_CELL_LAYERS)
+                        throw new IOException("Invalid tile count in " + path);
                     row.add(cell.stream().mapToInt(Integer::intValue).toArray());
                 }
                 if (width < 0) width = row.size();

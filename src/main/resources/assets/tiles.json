@@ -843,27 +843,5 @@
       "tree-trunk-horizontal"
     ],
     "is_background": false
-  },
-  {
-    "index": 61,
-    "object": "tree-trunk-upper-left-and-canopy-lower-right",
-    "connectors": [
-      "tree-trunk-right-vertical",
-      "tree-canopy-horizontal",
-      "tree-trunk-left-vertical",
-      "tree-trunk-horizontal"
-    ],
-    "is_background": false
-  },
-  {
-    "index": 62,
-    "object": "tree-canopy-lower-left-and-trunk-upper-right",
-    "connectors": [
-      "tree-trunk-left-vertical",
-      "tree-trunk-horizontal",
-      "tree-trunk-right-vertical",
-      "tree-canopy-horizontal"
-    ],
-    "is_background": false
   }
 ]

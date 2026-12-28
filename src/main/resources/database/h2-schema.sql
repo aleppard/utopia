@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS game_map (
     overlay_tile1_id INTEGER REFERENCES tiles,
     overlay_tile2_id INTEGER REFERENCES tiles,
     overlay_tile3_id INTEGER REFERENCES tiles,
+    overlay_tile4_id INTEGER REFERENCES tiles,
     is_traverseable BOOLEAN NOT NULL
 );
 CREATE TABLE IF NOT EXISTS traversals (

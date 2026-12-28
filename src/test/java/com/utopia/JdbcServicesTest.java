@@ -63,9 +63,10 @@ public class JdbcServicesTest {
         MapService mapService = new MapService(jdbc, template, tiles);
         mapService.load();
         InputMap input = new InputMap(0, 0, 1, 1);
-        input.tiles[0][0] = new ArrayList<>(Arrays.asList("grass"));
+        input.tiles[0][0] = new ArrayList<>(Arrays.asList("grass", "grass", "grass", "grass", "grass"));
         mapService.setMap(input);
         assertEquals(tileId, (long) mapService.getMap().tiles[0][0].get(0));
+        assertEquals(5, mapService.getMap().tiles[0][0].size());
         assertEquals(1, mapService.getMap(0, 0, 1, 1).isTraverseable[0][0]);
 
         TraversalService traversals = new TraversalService(jdbc);

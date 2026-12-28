@@ -251,7 +251,7 @@ public class InitialWorldLoader implements SmartInitializingSingleton {
         try (JsonParser parser = objectMapper.getFactory().createParser(stream);
              PreparedStatement statement = connection.prepareStatement(
                      "INSERT INTO game_map (x, y, base_tile_id, overlay_tile1_id, overlay_tile2_id, "
-                     + "overlay_tile3_id, is_traverseable) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+                     + "overlay_tile3_id, overlay_tile4_id, is_traverseable) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")) {
             if (parser.nextToken() != JsonToken.START_ARRAY) {
                 throw new IllegalStateException("Bundled map must be an array of rows");
             }
@@ -267,7 +267,7 @@ public class InitialWorldLoader implements SmartInitializingSingleton {
                     int[] indexes = readCellIndexes(parser, x, y);
                     statement.setInt(1, x);
                     statement.setInt(2, y);
-                    for (int layer = 0; layer < 4; layer++) {
+                    for (int layer = 0; layer < 5; layer++) {
                         if (layer < indexes.length) {
                             Long tileId = tileIds.get(indexes[layer]);
                             if (tileId == null) throw new IllegalStateException(
@@ -277,7 +277,7 @@ public class InitialWorldLoader implements SmartInitializingSingleton {
                             statement.setNull(3 + layer, java.sql.Types.BIGINT);
                         }
                     }
-                    statement.setBoolean(7, isCellTraverseable(indexes, blockedIndexes));
+                    statement.setBoolean(8, isCellTraverseable(indexes, blockedIndexes));
                     statement.addBatch();
                     if (++pending == BATCH_SIZE) {
                         statement.executeBatch();
@@ -304,9 +304,9 @@ public class InitialWorldLoader implements SmartInitializingSingleton {
         }
         if (parser.currentToken() != JsonToken.START_ARRAY)
             throw new IllegalStateException("Invalid tile index at " + x + ", " + y);
-        java.util.ArrayList<Integer> indexes = new java.util.ArrayList<>(4);
+        java.util.ArrayList<Integer> indexes = new java.util.ArrayList<>(5);
         while (parser.nextToken() != JsonToken.END_ARRAY) {
-            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT || indexes.size() == 4)
+            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT || indexes.size() == 5)
                 throw new IllegalStateException("Invalid tile layers at " + x + ", " + y);
             indexes.add(parser.getIntValue());
         }

@@ -72,6 +72,10 @@ public class InitialWorldLoaderTest {
                 "land", true, "tile-0");
         jdbc.update("INSERT INTO tiles (tile_type, is_traverseable, code) VALUES (CAST(? AS tile_type), ?, ?)",
                 "land", false, "tile-57");
+        for (int index = 58; index <= 60; index++) {
+            jdbc.update("INSERT INTO tiles (tile_type, is_traverseable, code) VALUES (CAST(? AS tile_type), ?, ?)",
+                    "land", false, "tile-" + index);
+        }
         long grass = jdbc.queryForObject("SELECT id FROM tiles WHERE code = 'tile-0'", Long.class);
         long tree = jdbc.queryForObject("SELECT id FROM tiles WHERE code = 'tile-57'", Long.class);
         JdbcClient client = JdbcClient.create(dataSource);
@@ -85,17 +89,26 @@ public class InitialWorldLoaderTest {
             map.append('[');
             for (int x = 0; x < 8; x++) {
                 if (x > 0) map.append(',');
-                map.append(y == 0 && x == 0 ? "[0,57]" : "0");
+                map.append(y == 0 && x == 0 ? "[0,57,58,59,60]" : "0");
             }
             map.append(']');
         }
         map.append(']');
+        HashMap<Integer, Long> tileIds = new HashMap<>(java.util.Map.of(0, grass, 57, tree));
+        for (int index = 58; index <= 60; index++) {
+            tileIds.put(index, jdbc.queryForObject("SELECT id FROM tiles WHERE code = ?", Long.class,
+                    "tile-" + index));
+        }
         assertEquals(64, loader.loadMap(new ByteArrayInputStream(map.toString().getBytes()),
-                new HashMap<>(java.util.Map.of(0, grass, 57, tree)), Set.of(57)));
+                tileIds, Set.of(57, 58, 59, 60)));
         assertEquals(grass, (long) jdbc.queryForObject(
                 "SELECT base_tile_id FROM game_map WHERE x=0 AND y=0", Long.class));
         assertEquals(tree, (long) jdbc.queryForObject(
                 "SELECT overlay_tile1_id FROM game_map WHERE x=0 AND y=0", Long.class));
+        assertEquals(tileIds.get(60), jdbc.queryForObject(
+                "SELECT overlay_tile4_id FROM game_map WHERE x=0 AND y=0", Long.class));
+        assertEquals(java.util.List.of(grass, tree, tileIds.get(58), tileIds.get(59), tileIds.get(60)),
+                mapService.getMap(0, 0, 1, 1).tiles[0][0]);
         assertFalse(jdbc.queryForObject("SELECT is_traverseable FROM game_map WHERE x=0 AND y=0", Boolean.class));
         assertTrue(jdbc.queryForObject("SELECT is_traverseable FROM game_map WHERE x=1 AND y=0", Boolean.class));
     }

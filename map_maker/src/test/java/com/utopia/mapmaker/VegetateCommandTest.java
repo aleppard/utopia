@@ -54,40 +54,30 @@ public class VegetateCommandTest {
         assertArrayEquals(new int[] {0, 60}, result[1][1]);
     }
 
-    @Test public void sharedTilesAppearOnlyInsideFourSurroundingTrees() throws Exception {
+    @Test public void overlappingTreesUseFourLayersInDepthAndColumnOrder() throws Exception {
         Path dir = temp.getRoot().toPath();
         Path input = dir.resolve("dense.json"), metadata = dir.resolve("dense_tiles.json");
         Path sheet = dir.resolve("dense_tiles.png");
-        Files.writeString(input, "[[[0],[0],[0],[0]],[[0],[0],[0],[0]],"
-            + "[[0],[0],[0],[0]],[[0],[0],[0],[0]]]");
+        Files.writeString(input, "[[[0],[0],[0]],[[0],[0],[0]],[[0],[0],[0]]]");
         Files.writeString(metadata, """
             [{"index":0,"terrain":"grass","shape":"solid","is_background":true},
              {"index":57,"object":"tree-canopy-left","is_background":false},
              {"index":58,"object":"tree-canopy-right","is_background":false},
              {"index":59,"object":"tree-trunk-left","is_background":false},
-             {"index":60,"object":"tree-trunk-right","is_background":false},
-             {"index":61,"object":"tree-trunk-upper-left-and-canopy-lower-right","is_background":false},
-             {"index":62,"object":"tree-canopy-lower-left-and-trunk-upper-right","is_background":false}]
+             {"index":60,"object":"tree-trunk-right","is_background":false}]
             """);
-        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", sheet.toFile());
-        Path dense = dir.resolve("full"), edge = dir.resolve("edge");
+        BufferedImage sprites = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
+        sprites.setRGB(58 % 8, 58 / 8, 0xff008800);
+        ImageIO.write(sprites, "png", sheet.toFile());
+        Path dense = dir.resolve("full");
         assertEquals(0, new CommandLine(new MapMakerCommand()).execute("vegetate",
             "--tiled-map", input.toString(), "--tile-metadata", metadata.toString(),
             "--tile-image", sheet.toString(), "--tile-size=1", "--seed=7",
             "--tree-coverage=100", "--output", dense.toString()));
         int[][][] full = readMap(Path.of(dense + ".json"));
-        assertArrayEquals(new int[] {0, 61}, full[1][1]);
-        assertArrayEquals(new int[] {0, 62}, full[1][2]);
-        assertArrayEquals(new int[] {0, 62}, full[2][1]);
-        assertArrayEquals(new int[] {0, 61}, full[2][2]);
-        assertArrayEquals(new int[] {0, 57}, full[0][0]);
-        assertEquals(0, new CommandLine(new MapMakerCommand()).execute("vegetate",
-            "--tiled-map", input.toString(), "--tile-metadata", metadata.toString(),
-            "--tile-image", sheet.toString(), "--tile-size=1", "--seed=7",
-            "--tree-coverage=75", "--output", edge.toString()));
-        for (int[][] row : readMap(Path.of(edge + ".json")))
-            for (int[] cell : row)
-                if (cell.length == 2) assertTrue(cell[1] < 61);
+        assertArrayEquals(new int[] {0, 59, 60, 57, 58}, full[1][1]);
+        assertArrayEquals(new int[] {0, 57, 58}, full[0][1]);
+        assertEquals(0xff008800, ImageIO.read(Path.of(dense + ".png").toFile()).getRGB(1, 1));
     }
 
     @Test public void placesCompleteTreesOnlyOnSolidGrassAtRequestedCoverage() throws Exception {
@@ -127,20 +117,27 @@ public class VegetateCommandTest {
         BufferedImage preview = ImageIO.read(Path.of(output + ".png").toFile());
         assertEquals(16, preview.getWidth());
         assertEquals(16, preview.getHeight());
-        int trees = 0;
+        int trees = 0, covered = 0;
         for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
             assertEquals(x < 6 ? 0 : 1, result[y][x][0]);
             if (x >= 6) assertEquals(1, result[y][x].length);
-            assertEquals(result[y][x].length == 2 ? 0xff008800 :
+            assertEquals(result[y][x].length > 1 ? 0xff008800 :
                 (x < 6 ? 0xff876543 : 0xff888888), preview.getRGB(x * 2, y * 2));
-            if (result[y][x].length == 2 && result[y][x][1] == 57) {
+            if (x < 6 && result[y][x].length > 1) covered++;
+            for (int layer = 1; layer < result[y][x].length; layer++) if (result[y][x][layer] == 57) {
                 trees++;
-                assertEquals(58, result[y][x + 1][1]);
-                assertEquals(59, result[y + 1][x][1]);
-                assertEquals(60, result[y + 1][x + 1][1]);
+                assertTrue(contains(result[y][x + 1], 58));
+                assertTrue(contains(result[y + 1][x], 59));
+                assertTrue(contains(result[y + 1][x + 1], 60));
             }
         }
-        assertEquals(6, trees); // 24 of 48 solid grass cells
+        assertTrue(trees > 0);
+        assertTrue(covered >= 24); // At least 50% of 48 distinct solid grass cells.
+    }
+
+    private static boolean contains(int[] cell, int index) {
+        for (int tile : cell) if (tile == index) return true;
+        return false;
     }
 
     private static int[][][] readMap(Path path) throws Exception {

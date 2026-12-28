@@ -105,7 +105,8 @@ public class MapService {
         int y = rs.getInt("y") - map.startY;
         List<Long> ids = new ArrayList<>();
         ids.add(rs.getLong("base_tile_id"));
-        for (String column : new String[]{"overlay_tile1_id", "overlay_tile2_id", "overlay_tile3_id"}) {
+        for (String column : new String[]{"overlay_tile1_id", "overlay_tile2_id",
+                                   "overlay_tile3_id", "overlay_tile4_id"}) {
             long id = rs.getLong(column);
             if (!rs.wasNull()) ids.add(id);
         }
@@ -118,8 +119,8 @@ public class MapService {
         HashMap<Long, Boolean> traverseability = tileService.getTraverseability();
         HashMap<String, Long> codes = tileService.getCodeToIdMap();
         jdbcTemplate.batchUpdate(
-            "INSERT INTO game_map (x, y, base_tile_id, overlay_tile1_id, overlay_tile2_id, overlay_tile3_id, is_traverseable) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO game_map (x, y, base_tile_id, overlay_tile1_id, overlay_tile2_id, overlay_tile3_id, "
+                + "overlay_tile4_id, is_traverseable) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             new BatchPreparedStatementSetter() {
                 @Override
                 public int getBatchSize() { return map.width * map.height; }
@@ -132,11 +133,12 @@ public class MapService {
                     ps.setInt(1, map.startX + column);
                     ps.setInt(2, map.startY + row);
                     ps.setLong(3, ids.get(0));
-                    for (int overlay = 1; overlay <= 3; overlay++) {
+                    if (ids.size() > 5) throw new IllegalArgumentException("A map location supports at most four overlays");
+                    for (int overlay = 1; overlay <= 4; overlay++) {
                         if (ids.size() > overlay) ps.setLong(3 + overlay, ids.get(overlay));
                         else ps.setNull(3 + overlay, Types.INTEGER);
                     }
-                    ps.setBoolean(7, ids.stream().allMatch(id -> Boolean.TRUE.equals(traverseability.get(id))));
+                    ps.setBoolean(8, ids.stream().allMatch(id -> Boolean.TRUE.equals(traverseability.get(id))));
                 }
             });
         findMinMax();
