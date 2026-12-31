@@ -40,6 +40,8 @@ public class TessellateRoadSnapshotTest {
             {"cardinal_northeast_corner", 2, 3},
             {"cardinal_southeast_corner", 2, 3},
             {"cardinal_southwest_corner", 2, 3},
+            {"diagonal_sw_to_ne", 4, 3},
+            {"diagonal_nw_to_se", 3, 4},
             {"diagonal_crossroads", 2, 3},
             {"diagonal_t_no_northwest", 3, 3},
             {"diagonal_t_no_northeast", 3, 3},
