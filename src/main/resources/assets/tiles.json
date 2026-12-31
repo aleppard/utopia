@@ -843,5 +843,179 @@
       "tree-trunk-horizontal"
     ],
     "is_background": false
+  },
+  {
+    "index": 61,
+    "terrain": ["grass", "road"],
+    "shape": "top-diagonal-corners",
+    "connectors": ["road-∧-grass",
+                   "road-2grass",
+                   "grass",
+                   "road-2grass"],
+    "is_background": true
+  },
+  {
+    "index": 62,
+    "terrain": ["road", "grass"],
+    "shape": "bottom-v-nick",
+    "connectors": ["road",
+                   "road",
+                   "road-∧-grass",
+                   "road"],
+    "is_background": true
+  },
+  {
+    "index": 63,
+    "terrain": ["road", "grass"],
+    "shape": "top-v-nick",
+    "connectors": ["road-∨-grass",
+                   "road",
+                   "road",
+                   "road"],
+    "is_background": true
+  },
+  {
+    "index": 64,
+    "terrain": ["grass", "road"],
+    "shape": "bottom-diagonal-corners",
+    "connectors": ["grass",
+                   "grass2-road",
+                   "road-∨-grass",
+                   "grass2-road"],
+    "is_background": true
+  },
+  {
+    "index": 65,
+    "terrain": ["grass", "road"],
+    "shape": "top-right-diagonal-corner-join",
+    "connectors": ["grass2|road",
+                   "road-2grass",
+                   "grass",
+                   "grass"],
+    "is_background": true
+  },
+  {
+    "index": 66,
+    "terrain": ["road", "grass"],
+    "shape": "bottom-v",
+    "connectors": ["grass",
+                   "grass-2road",
+                   "road",
+                   "grass-2road"],
+    "is_background": true
+  },
+  {
+    "index": 67,
+    "terrain": ["road", "grass"],
+    "shape": "top-v",
+    "connectors": ["road",
+                   "road-2grass",
+                   "grass",
+                   "road-2grass"],
+    "is_background": true
+  },
+  {
+    "index": 68,
+    "terrain": ["road", "grass"],
+    "shape": "right-v",
+    "connectors": ["road|2grass",
+                   "grass",
+                   "road|2grass",
+                   "road"],
+    "is_background": true
+  },
+  {
+    "index": 69,
+    "terrain": ["road", "grass"],
+    "shape": "left-v",
+    "connectors": ["2grass|road",
+                   "road",
+                   "2grass|road",
+                   "grass"],
+    "is_background": true
+  },
+  {
+    "index": 70,
+    "terrain": ["road", "grass"],
+    "shape": "horizontal-with-bottom-left-diagonal-corner",
+    "connectors": ["grass|2road", "road", "road", "grass2-road"],
+    "is_background": true
+  },
+  {
+    "index": 71,
+    "terrain": ["road", "grass"],
+    "shape": "horizontal-with-top-left-diagonal-corner",
+    "connectors": ["road", "road", "grass|2road", "road-2grass"],
+    "is_background": true
+  },
+  {
+    "index": 72,
+    "terrain": ["road", "grass"],
+    "shape": "horizontal-with-bottom-right-diagonal-corner",
+    "connectors": ["road2|grass", "grass2-road", "road", "road"],
+    "is_background": true
+  },
+  {
+    "index": 73,
+    "terrain": ["road", "grass"],
+    "shape": "horizontal-with-top-right-diagonal-corner",
+    "connectors": ["road", "road-2grass", "road2|grass", "road"],
+    "is_background": true
+  },
+  {
+    "index": 74,
+    "terrain": ["road", "grass"],
+    "shape": "vertical-with-top-left-diagonal-corner",
+    "connectors": ["road|2grass", "grass-2road", "road", "road"],
+    "is_background": true
+  },
+  {
+    "index": 75,
+    "terrain": ["road", "grass"],
+    "shape": "vertical-with-top-right-diagonal-corner",
+    "connectors": ["grass2|road", "road", "road", "grass-2road"],
+    "is_background": true
+  },
+  {
+    "index": 76,
+    "terrain": ["road", "grass"],
+    "shape": "vertical-with-bottom-left-diagonal-corner",
+    "connectors": ["road", "road2-grass", "road|2grass", "road"],
+    "is_background": true
+  },
+  {
+    "index": 77,
+    "terrain": ["road", "grass"],
+    "shape": "vertical-with-bottom-right-diagonal-corner",
+    "connectors": ["road", "road", "grass2|road", "road2-grass"],
+    "is_background": true
+  },
+  {
+    "index": 78,
+    "terrain": ["grass", "road"],
+    "shape": "right_diagonal_corners",
+    "connectors": ["grass2|road", "road-▷-grass", "grass2|road", "grass"],
+    "is_background": true
+  },
+  {
+    "index": 79,
+    "terrain": ["road", "grass"],
+    "shape": "left_v_nick",
+    "connectors": ["road", "road", "road", "road-▷-grass"],
+    "is_background": true
+  },
+  {
+    "index": 80,
+    "terrain": ["grass", "road"],
+    "shape": "left_diagonal_corners",
+    "connectors": ["road|2grass", "grass", "road|2grass", "road-◁-grass"],
+    "is_background": true
+  },
+  {
+    "index": 81,
+    "terrain": ["road", "grass"],
+    "shape": "right_v_nick",
+    "connectors": ["road", "road-◁-grass", "road", "road"],
+    "is_background": true
   }
 ]

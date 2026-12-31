@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.List;
 import javax.imageio.ImageIO;
 import org.junit.Rule;
@@ -406,6 +408,259 @@ public class TessellateCommandTest {
         assertEquals(0, road[4 * 9 + 4]);
         assertEquals(1, road[4 * 9 + 5]);
         assertEquals(1, road[3 * 9 + 5]);
+    }
+
+    @Test public void newJunctionTilesHaveMatchingCornersAndConnectors() throws Exception {
+        List<TessellateCommand.Tile> tiles = TessellateCommand.readTiles(asset("tiles.json"));
+        TessellateCommand.Tile topCorners = tile(tiles, 61), bottomNick = tile(tiles, 62);
+        TessellateCommand.Tile topNick = tile(tiles, 63), bottomCorners = tile(tiles, 64);
+        assertArrayEquals(new int[] {1, 1, 0, 0}, topCorners.corners());
+        assertArrayEquals(new int[] {1, 1, 1, 1}, bottomNick.corners());
+        assertArrayEquals(new int[] {1, 1, 1, 1}, topNick.corners());
+        assertArrayEquals(new int[] {0, 0, 1, 1}, bottomCorners.corners());
+        assertEquals("road-∧-grass", topCorners.connectors()[0]);
+        assertEquals("road-∨-grass", topNick.connectors()[0]);
+        assertEquals(bottomNick.connectors()[2], topCorners.connectors()[0]);
+        assertEquals(bottomCorners.connectors()[2], topNick.connectors()[0]);
+        assertEquals("grass2-road", bottomCorners.connectors()[1]);
+        assertEquals("grass2-road", bottomCorners.connectors()[3]);
+        TessellateCommand.Tile bottomV = tile(tiles, 66), topV = tile(tiles, 67);
+        assertArrayEquals(new int[] {0, 0, 1, 1}, bottomV.corners());
+        assertArrayEquals(new int[] {1, 1, 0, 0}, topV.corners());
+        assertEquals("grass-2road", bottomV.connectors()[1]);
+        assertEquals(bottomV.connectors()[1], bottomV.connectors()[3]);
+        assertEquals("road-2grass", topV.connectors()[1]);
+        assertEquals(topV.connectors()[1], topV.connectors()[3]);
+        BufferedImage sheet = ImageIO.read(asset("tiles.png").toFile());
+        int tileSize = 32, columns = sheet.getWidth() / tileSize;
+        int bottomVTop = sheet.getRGB((bottomV.index() % columns) * tileSize + 16,
+            (bottomV.index() / columns) * tileSize);
+        int bottomVBottom = sheet.getRGB((bottomV.index() % columns) * tileSize + 16,
+            (bottomV.index() / columns) * tileSize + 31);
+        assertFalse("bottom-v sprite must have grass at its top", redAboveGreen(bottomVTop));
+        assertTrue("bottom-v sprite must have road at its bottom", redAboveGreen(bottomVBottom));
+    }
+
+    private static boolean redAboveGreen(int color) {
+        return ((color >>> 16) & 0xff) > ((color >>> 8) & 0xff);
+    }
+
+    @Test public void keepsDiagonalAndVerticalJunctionConnected() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), output = dir.resolve("t-junction");
+        writePlainLand(height, water);
+        writeRoadCells(roads, new int[][] {
+            {2, 2}, {3, 3}, {4, 4}, {5, 2}, {5, 3}, {5, 4},
+            {5, 5}, {5, 6}, {5, 7}, {5, 8}, {6, 3}
+        });
+        assertEquals(0, run(height, water, roads, asset("tiles.json"), asset("tiles.png"),
+            output, "--seed=42"));
+        assertOneConnectedRoad(Path.of(output + ".png"));
+    }
+
+    @Test public void connectsDiagonalCrossroadsWithLowerVPair() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), output = dir.resolve("crossroads");
+        writePlainLand(height, water);
+        List<int[]> cells = new ArrayList<>();
+        cells.add(new int[] {5, 5});
+        for (int dx : new int[] {-1, 1}) for (int dy : new int[] {-1, 1})
+            for (int distance = 1; distance <= 3; distance++)
+                cells.add(new int[] {5 + dx * distance, 5 + dy * distance});
+        writeRoadCells(roads, cells.toArray(new int[0][]));
+        assertEquals(0, run(height, water, roads, asset("tiles.json"), asset("tiles.png"),
+            output, "--seed=42"));
+        Path map = Path.of(output + ".json");
+        assertEquals(64, tileAt(map, 5, 3));
+        assertEquals(63, tileAt(map, 5, 4));
+        assertEquals(62, tileAt(map, 5, 5));
+        assertEquals(61, tileAt(map, 5, 6));
+        assertEquals(1, Files.readAllLines(Path.of(output + "_missing_tiles.log")).size());
+        assertOneConnectedRoad(Path.of(output + ".png"));
+    }
+
+    @Test public void leavesUnsupportedOffsetCornerMissing() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), output = dir.resolve("right-angle");
+        writePlainLand(height, water);
+        writeRoadCells(roads, new int[][] {
+            {0, 0}, {1, 1}, {2, 2}, {3, 3}, {4, 4}, {5, 5},
+            {6, 4}, {7, 3}, {8, 2}, {9, 1}, {10, 0}
+        });
+        assertEquals(0, run(height, water, roads, asset("tiles.json"), asset("tiles.png"),
+            output, "--seed=42"));
+        assertTrue(Files.readAllLines(Path.of(output + "_missing_tiles.log")).size() > 1);
+    }
+
+    @Test public void prefersInvertedVPairAtTheRightAngle() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), output = dir.resolve("inverted-right-angle");
+        writePlainLand(height, water);
+        writeRoadCells(roads, new int[][] {
+            {5, 5}, {4, 6}, {3, 7}, {2, 8}, {6, 6}, {7, 7}, {8, 8}
+        });
+        assertEquals(0, run(height, water, roads, asset("tiles.json"), asset("tiles.png"),
+            output, "--seed=42"));
+        Path map = Path.of(output + ".json");
+        assertEquals(62, tileAt(map, 5, 5));
+        assertEquals(61, tileAt(map, 5, 6));
+        assertEquals(1, Files.readAllLines(Path.of(output + "_missing_tiles.log")).size());
+        assertOneConnectedRoad(Path.of(output + ".png"));
+    }
+
+    @Test public void keepsDiagonalTurnWithShortStraightJogConnected() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json"), output = dir.resolve("jogged-right-angle");
+        writePlainLand(height, water);
+        writeRoadCells(roads, new int[][] {
+            {2, 8}, {3, 7}, {4, 6}, {5, 5}, {6, 5}, {7, 6}, {8, 7}
+        });
+        assertEquals(0, run(height, water, roads, asset("tiles.json"), asset("tiles.png"),
+            output, "--seed=42"));
+        assertEquals(1, Files.readAllLines(Path.of(output + "_missing_tiles.log")).size());
+        assertOneConnectedRoad(Path.of(output + ".png"));
+    }
+
+    @Test public void routesAroundSmallWaterGapButNotAcrossRiver() throws Exception {
+        Path dir = temp.getRoot().toPath();
+        Path height = dir.resolve("height.json"), water = dir.resolve("water.json");
+        Path roads = dir.resolve("roads.json");
+        writePlainLand(height, water);
+        writeRoadCells(roads, new int[][] {
+            {1, 5}, {2, 5}, {3, 5}, {4, 5}, {5, 5}, {6, 5}, {7, 5}, {8, 5}, {9, 5}
+        });
+        int[][] cells = new int[11][11];
+        for (int[] row : cells) Arrays.fill(row, 1);
+        cells[5][5] = 0;
+        Files.writeString(water, Arrays.deepToString(cells));
+        Path pond = dir.resolve("pond");
+        assertEquals(0, run(height, water, roads, asset("tiles.json"), asset("tiles.png"),
+            pond, "--seed=42"));
+        assertOneConnectedRoad(Path.of(pond + ".png"));
+        assertEquals(1, Files.readAllLines(Path.of(pond + "_missing_tiles.log")).size());
+        int pondCenter = ImageIO.read(Path.of(pond + ".png").toFile()).getRGB(5 * 32, 5 * 32);
+        assertTrue((pondCenter & 255) > ((pondCenter >>> 16) & 255));
+
+        for (int y = 0; y < 11; y++) cells[y][5] = 0;
+        Files.writeString(water, Arrays.deepToString(cells));
+        Path river = dir.resolve("river");
+        assertEquals(0, run(height, water, roads, asset("tiles.json"), asset("tiles.png"),
+            river, "--seed=42"));
+        assertRoadComponents(Path.of(river + ".png"), 2);
+    }
+
+    private static Path asset(String name) {
+        return Path.of("..", "src", "main", "resources", "assets", name).toAbsolutePath();
+    }
+
+    private static TessellateCommand.Tile tile(List<TessellateCommand.Tile> tiles, int index) {
+        return tiles.stream().filter(tile -> tile.index() == index).findFirst().orElseThrow();
+    }
+
+    private static void writePlainLand(Path height, Path water) throws IOException {
+        writePlainLand(height, water, 11);
+    }
+
+    private static void writePlainLand(Path height, Path water, int size) throws IOException {
+        String heightRow = "[" + String.join(",", java.util.Collections.nCopies(size, "0.5")) + "]";
+        String waterRow = "[" + String.join(",", java.util.Collections.nCopies(size, "1")) + "]";
+        Files.writeString(height, "[" + String.join(",", java.util.Collections.nCopies(size, heightRow)) + "]");
+        Files.writeString(water, "[" + String.join(",", java.util.Collections.nCopies(size, waterRow)) + "]");
+    }
+
+    private static void writeRoadCells(Path path, int[][] coordinates) throws IOException {
+        writeRoadCells(path, coordinates, 11);
+    }
+
+    private static void writeRoadCells(Path path, int[][] coordinates, int size) throws IOException {
+        int[][] cells = new int[size][size];
+        for (int[] coordinate : coordinates) cells[coordinate[1]][coordinate[0]] = 1;
+        writeRoadVectors(path, Arrays.deepToString(cells));
+    }
+
+    private static int tileAt(Path path, int wantedX, int wantedY) throws IOException {
+        try (JsonParser parser = new JsonFactory().createParser(path.toFile())) {
+            assertEquals(JsonToken.START_ARRAY, parser.nextToken());
+            int y = 0;
+            while (parser.nextToken() == JsonToken.START_ARRAY) {
+                int x = 0;
+                while (parser.nextToken() == JsonToken.START_ARRAY) {
+                    assertEquals(JsonToken.VALUE_NUMBER_INT, parser.nextToken());
+                    int tile = parser.getIntValue();
+                    assertEquals(JsonToken.END_ARRAY, parser.nextToken());
+                    if (x == wantedX && y == wantedY) return tile;
+                    x++;
+                }
+                y++;
+            }
+        }
+        throw new AssertionError("Tile outside map: " + wantedX + ", " + wantedY);
+    }
+
+    private static void assertOneConnectedRoad(Path path) throws IOException {
+        assertRoadComponents(path, 1);
+    }
+
+    private static void assertRoadComponents(Path path, int expected) throws IOException {
+        BufferedImage image = ImageIO.read(path.toFile());
+        int width = image.getWidth(), height = image.getHeight();
+        Path mapPath = Path.of(path.toString().replaceFirst("\\.png$", ".json"));
+        List<int[]> rows = new ArrayList<>();
+        try (JsonParser parser = new JsonFactory().createParser(mapPath.toFile())) {
+            assertEquals(JsonToken.START_ARRAY, parser.nextToken());
+            while (parser.nextToken() == JsonToken.START_ARRAY) {
+                List<Integer> values = new ArrayList<>();
+                while (parser.nextToken() == JsonToken.START_ARRAY) {
+                    assertEquals(JsonToken.VALUE_NUMBER_INT, parser.nextToken());
+                    values.add(parser.getIntValue());
+                    assertEquals(JsonToken.END_ARRAY, parser.nextToken());
+                }
+                rows.add(values.stream().mapToInt(Integer::intValue).toArray());
+            }
+        }
+        int[][] tileIds = rows.toArray(new int[0][]);
+        int tileSize = width / tileIds[0].length;
+        List<TessellateCommand.Tile> tiles = TessellateCommand.readTiles(asset("tiles.json"));
+        boolean[] roadTile = new boolean[tiles.stream().mapToInt(TessellateCommand.Tile::index)
+            .max().orElseThrow() + 1];
+        for (TessellateCommand.Tile tile : tiles)
+            for (int corner : tile.corners()) if (corner == 1) roadTile[tile.index()] = true;
+        boolean[] road = new boolean[width * height], seen = new boolean[road.length];
+        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+            int color = image.getRGB(x, y);
+            int tile = tileIds[y / tileSize][x / tileSize];
+            road[y * width + x] = tile >= 0 && roadTile[tile]
+                && (color & 0xffffff) == 0x9e7a36;
+        }
+        int largeComponents = 0;
+        for (int start = 0; start < road.length; start++) {
+            if (!road[start] || seen[start]) continue;
+            ArrayDeque<Integer> pending = new ArrayDeque<>();
+            pending.add(start);
+            seen[start] = true;
+            int pixels = 0;
+            while (!pending.isEmpty()) {
+                int current = pending.remove();
+                pixels++;
+                int x = current % width, y = current / width;
+                for (int[] next : new int[][] {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}}) {
+                    int nx = next[0], ny = next[1];
+                    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+                    int neighbor = ny * width + nx;
+                    if (road[neighbor] && !seen[neighbor]) {
+                        seen[neighbor] = true;
+                        pending.add(neighbor);
+                    }
+                }
+            }
+            if (pixels > 100) largeComponents++;
+        }
+        assertEquals(expected, largeComponents);
     }
 
     private static int run(Path height, Path water, Path roads, Path metadata, Path sheet,

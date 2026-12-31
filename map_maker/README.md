@@ -306,6 +306,53 @@ bite taken out of it first.
 `shape: bottom-left-diagonal-corner'
 `shape: bottom-right-diagonal-corner'
 
+Two shapes can have two corners taken out:
+
+`shape: top-diagonal-corners'
+
+    ⠀⣴⣦
+    ⣴⣿⣿⣦
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+
+`shape: bottom-diagonal-corners'
+
+###### V-Nicks
+
+Terrain shape that is almost a single terrain with a small v-nick
+taken out of one side. This will connect to the `top-diagonal-corners`
+or `bottom-diagonal-corners` tiles and is used to connect diagonal
+tiles at intersections.
+
+`shape: top-v-nick`
+
+    ⣿⣦⣴⣿
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+    ⣿⣿⣿⣿
+
+`shape: bottom-v-nick`
+
+###### Vs
+
+Terrain shape that forms a pointed V in a single direction. This is
+used for 90 degree bends in diagonal roads.
+
+`shape: bottom-v`
+
+     ⢀⡀
+     ⣾⣷
+    ⣴⣿⣿⣦
+    ⣿⣿⣿⣿
+
+`shape: top-v`
+`shape: left-v`
+`shape: right-v`
+
+The joining edges use `road-∧-grass` for an upside-down V and
+`road-∨-grass` for a V. The names are literal Unicode strings in
+`tiles.json` and require no escaping.
+
 #### Foreground Tiles
 
 Each foreground tiles has:

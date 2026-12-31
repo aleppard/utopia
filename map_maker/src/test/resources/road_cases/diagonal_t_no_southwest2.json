@@ -1,0 +1,14 @@
+[
+  {
+    "type": "primary",
+    "points": [[4, 4], [0, 0]]
+  },
+  {
+    "type": "primary",
+    "points": [[4, 5], [8, 1]]
+  },
+  {
+    "type": "primary",
+    "points": [[4, 4], [9, 9]]
+  }
+]
