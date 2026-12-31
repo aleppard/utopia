@@ -23,6 +23,21 @@ points. Road-end vectors stop within their crops so their caps can be checked.
 | [T, no south arm](cardinal_t_no_south.json) | ![T, no south arm](cardinal_t_no_south.png) |
 | [T, no west arm](cardinal_t_no_west.json) | ![T, no west arm](cardinal_t_no_west.png) |
 
+## Cardinal adjustments and corners
+
+These cases show one-tile road adjustments and right-angle corners.
+
+| Case | Captured output |
+| --- | --- |
+| [Horizontal adjustment up](cardinal_adjust_horizontal_up.json) | ![Horizontal adjustment up](cardinal_adjust_horizontal_up.png) |
+| [Horizontal adjustment down](cardinal_adjust_horizontal_down.json) | ![Horizontal adjustment down](cardinal_adjust_horizontal_down.png) |
+| [Vertical adjustment left](cardinal_adjust_vertical_left.json) | ![Vertical adjustment left](cardinal_adjust_vertical_left.png) |
+| [Vertical adjustment right](cardinal_adjust_vertical_right.json) | ![Vertical adjustment right](cardinal_adjust_vertical_right.png) |
+| [Northwest corner](cardinal_northwest_corner.json) | ![Northwest corner](cardinal_northwest_corner.png) |
+| [Northeast corner](cardinal_northeast_corner.json) | ![Northeast corner](cardinal_northeast_corner.png) |
+| [Southeast corner](cardinal_southeast_corner.json) | ![Southeast corner](cardinal_southeast_corner.png) |
+| [Southwest corner](cardinal_southwest_corner.json) | ![Southwest corner](cardinal_southwest_corner.png) |
+
 ## 45 degree junctions
 
 The diagonal T images show only the junction tiles; transparent cells mark

@@ -264,6 +264,10 @@ final class TessellateCommand implements Callable<Integer> {
         if (tilesPerPixel == 1 && vectorRoads)
             applyIfRoadsStayConnected(chosen, roadEdges, w, h,
                 () -> preferCardinalRoadEnds(roadTiles, trimmedRoads, tiles, w, h));
+        if (tilesPerPixel == 1 && vectorRoads)
+            applyIfRoadsStayConnected(chosen, roadEdges, w, h,
+                () -> preferCardinalCorners(roadTiles, trimmedRoads,
+                    tiles, roadEdges, w, h));
         if (tilesPerPixel == 1 && !vectorRoads)
             preferNorthCornerTemplates(chosen, trimmedRoads, tiles, sheet, size, w, h);
         if (tilesPerPixel == 1 && vectorRoads)
@@ -1221,6 +1225,62 @@ final class TessellateCommand implements Callable<Integer> {
                 new int[] {nw, ne, sw, se})) return i;
         }
         return -1;
+    }
+
+    private static void preferCardinalCorners(int[] chosen, int[] roads,
+                                              List<Tile> tiles, int[][] roadEdges,
+                                              int w, int h) {
+        int upper = cardinalTile(tiles, "horizontal", 0, 0, 1, 1);
+        int lower = cardinalTile(tiles, "horizontal", 1, 1, 0, 0);
+        int left = cardinalTile(tiles, "vertical", 0, 1, 0, 1);
+        int right = cardinalTile(tiles, "vertical", 1, 0, 1, 0);
+        int smallNW = joinTile(tiles, "top-left-small-rounded-corner", 3);
+        int smallNE = joinTile(tiles, "top-right-small-rounded-corner", 3);
+        int smallSW = joinTile(tiles, "bottom-left-small-rounded-corner", 3);
+        int smallSE = joinTile(tiles, "bottom-right-small-rounded-corner", 3);
+        int bigNW = joinTile(tiles, "bottom-right-big-rounded-corner", 1);
+        int bigNE = joinTile(tiles, "bottom-left-big-rounded-corner", 1);
+        int bigSE = joinTile(tiles, "top-right-big-rounded-corner", 1);
+        int bigSW = joinTile(tiles, "top-left-big-rounded-corner", 1);
+        if (upper < 0 || lower < 0 || left < 0 || right < 0
+            || smallNW < 0 || smallNE < 0 || smallSW < 0 || smallSE < 0
+            || bigNW < 0 || bigNE < 0 || bigSE < 0 || bigSW < 0) return;
+        int[][] northwest = {{upper, bigNE}, {smallSW, right}};
+        int[][] northeast = {{bigNW, upper}, {left, smallSE}};
+        int[][] southeast = {{left, smallNE}, {bigSE, lower}};
+        int[][] southwest = {{smallNW, right}, {lower, bigSW}};
+        for (int y = 3; y + 3 < h; y++) for (int x = 3; x + 3 < w; x++) {
+            int pos = y * w + x;
+            if (roads[pos] != 1) continue;
+            boolean north = roads[pos - w] == 1;
+            boolean east = roads[pos + 1] == 1;
+            boolean south = roads[pos + w] == 1;
+            boolean west = roads[pos - 1] == 1;
+            if ((north ? 1 : 0) + (east ? 1 : 0)
+                + (south ? 1 : 0) + (west ? 1 : 0) != 2) continue;
+            int[][] pattern;
+            if (west && south && roads[pos - 2] == 1 && roads[pos + 2 * w] == 1)
+                pattern = northwest;
+            else if (east && south && roads[pos + 2] == 1 && roads[pos + 2 * w] == 1)
+                pattern = northeast;
+            else if (north && east && roads[pos - 2 * w] == 1 && roads[pos + 2] == 1)
+                pattern = southeast;
+            else if (north && west && roads[pos - 2 * w] == 1 && roads[pos - 2] == 1)
+                pattern = southwest;
+            else continue;
+            int patchLeft = x - 1, patchTop = y - 1;
+            if (containsWater(roads, w, patchLeft, patchTop, 2, 2)) continue;
+            int[] replacement = {pattern[0][0], pattern[0][1],
+                pattern[1][0], pattern[1][1]};
+            if (!preservesRoadBoundary(chosen, replacement, roadEdges,
+                patchLeft, patchTop, 2, 2, w, h)
+                || !matchesPatchConnectors(chosen, replacement, tiles,
+                    patchLeft, patchTop, 2, 2, w, h)) continue;
+            chosen[patchTop * w + patchLeft] = replacement[0];
+            chosen[patchTop * w + x] = replacement[1];
+            chosen[y * w + patchLeft] = replacement[2];
+            chosen[y * w + x] = replacement[3];
+        }
     }
 
     private static void preferCardinalRoadEnds(int[] chosen, int[] roads,
