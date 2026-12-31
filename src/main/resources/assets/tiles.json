@@ -928,9 +928,9 @@
     "index": 69,
     "terrain": ["road", "grass"],
     "shape": "left-v",
-    "connectors": ["2grass|road",
+    "connectors": ["grass2|road",
                    "road",
-                   "2grass|road",
+                   "grass2|road",
                    "grass"],
     "is_background": true
   },

@@ -56,8 +56,10 @@ opposite direction, so each adjustment appears once below.
 | [T, no southwest arm with a later south turn](diagonal_t_no_southwest_then_south.json) | ![T, with later south turn](diagonal_t_no_southwest_then_south.png) |
 | [Southwest diagonal joining a raised northeast diagonal](diagonal_adjust_northeast.json) | ![Raised northeast diagonal](diagonal_adjust_northeast.png) |
 | [Northwest diagonal joining an adjusted southeast diagonal](diagonal_adjust_southeast.json) | ![Adjusted southeast diagonal](diagonal_adjust_southeast.png) |
-| [North facing corner, aligned arms (3×3 join)](diagonal_north_corner_aligned.json) | ![North facing corner, aligned arms](diagonal_north_corner_aligned.png) |
+| [North facing corner (3×3 join)](diagonal_north_corner.json) | ![North facing corner](diagonal_north_corner.png) |
 | [South facing corner](diagonal_south_corner.json) | ![South facing corner](diagonal_south_corner.png) |
+| [East facing corner](diagonal_east_corner.json) | ![East facing corner](diagonal_east_corner.png) |
+| [West facing corner](diagonal_west_corner.json) | ![West facing corner](diagonal_west_corner.png) |
 
 ## Uneven angle
 

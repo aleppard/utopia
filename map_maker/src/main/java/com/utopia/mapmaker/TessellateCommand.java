@@ -280,6 +280,10 @@ final class TessellateCommand implements Callable<Integer> {
                     tiles, roadEdges, w, h));
         if (tilesPerPixel == 1 && vectorRoads)
             applyIfRoadsStayConnected(chosen, roadEdges, w, h,
+                () -> preferDiagonalSideCorners(roadTiles, trimmedRoads,
+                    tiles, roadEdges, w, h));
+        if (tilesPerPixel == 1 && vectorRoads)
+            applyIfRoadsStayConnected(chosen, roadEdges, w, h,
                 () -> preferDiagonalAdjustments(roadTiles, trimmedRoads,
                     tiles, sheet, size, roadEdges, w, h));
         if (tilesPerPixel == 1 && vectorRoads)
@@ -1367,6 +1371,61 @@ final class TessellateCommand implements Callable<Integer> {
                 || roads[pos + w] != 1 || roads[pos - 1] != 1) continue;
             applyDiagonalPattern(chosen, roads, symbols, roadEdges, pattern,
                 sourcePattern, x - 4, y - 1, w, h);
+        }
+    }
+
+    private static void preferDiagonalSideCorners(int[] chosen, int[] roads,
+                                                  List<Tile> tiles, int[][] roadEdges,
+                                                  int w, int h) {
+        int[][] east = {
+            {joinTile(tiles, "bottom-right-diagonal-corner", 1),
+                joinTile(tiles, "top-left-diagonal-corner", 3),
+                joinTile(tiles, "bottom-right-diagonal-corner", 3)},
+            {joinTile(tiles, "left-v", 2), joinTile(tiles, "right_v_nick", 4),
+                joinTile(tiles, "left_diagonal_corners", 2)},
+            {joinTile(tiles, "top-right-diagonal-corner", 1),
+                joinTile(tiles, "bottom-left-diagonal-corner", 3),
+                joinTile(tiles, "top-right-diagonal-corner", 3)}
+        };
+        int[][] west = {
+            {joinTile(tiles, "bottom-left-diagonal-corner", 3),
+                joinTile(tiles, "top-right-diagonal-corner", 3),
+                joinTile(tiles, "bottom-left-diagonal-corner", 1)},
+            {joinTile(tiles, "right_diagonal_corners", 2),
+                joinTile(tiles, "left_v_nick", 4), joinTile(tiles, "right-v", 2)},
+            {joinTile(tiles, "top-left-diagonal-corner", 3),
+                joinTile(tiles, "bottom-right-diagonal-corner", 3),
+                joinTile(tiles, "top-left-diagonal-corner", 1)}
+        };
+        for (int[][] pattern : new int[][][] {east, west})
+            for (int[] row : pattern) for (int tile : row) if (tile < 0) return;
+        for (int y = 2; y + 2 < h; y++) for (int x = 2; x + 2 < w; x++) {
+            int pos = y * w + x;
+            if (roads[pos] != 1) continue;
+            boolean northwest = roads[pos - w - 1] == 1;
+            boolean northeast = roads[pos - w + 1] == 1;
+            boolean southwest = roads[pos + w - 1] == 1;
+            boolean southeast = roads[pos + w + 1] == 1;
+            int[][] pattern;
+            int left;
+            if (!northwest && northeast && !southwest && southeast
+                && roads[pos - 2 * w + 2] == 1 && roads[pos + 2 * w + 2] == 1) {
+                pattern = east; left = x - 1;
+            } else if (northwest && !northeast && southwest && !southeast
+                && roads[pos - 2 * w - 2] == 1 && roads[pos + 2 * w - 2] == 1) {
+                pattern = west; left = x - 2;
+            } else continue;
+            int top = y - 1;
+            if (containsWater(roads, w, left, top, 3, 3)) continue;
+            int[] replacement = new int[9];
+            for (int dy = 0; dy < 3; dy++)
+                System.arraycopy(pattern[dy], 0, replacement, dy * 3, 3);
+            if (!preservesRoadBoundary(chosen, replacement, roadEdges,
+                left, top, 3, 3, w, h)
+                || !matchesPatchConnectors(chosen, replacement, tiles,
+                    left, top, 3, 3, w, h)) continue;
+            for (int dy = 0; dy < 3; dy++) for (int dx = 0; dx < 3; dx++)
+                chosen[(top + dy) * w + left + dx] = pattern[dy][dx];
         }
     }
 
@@ -2588,7 +2647,8 @@ final class TessellateCommand implements Callable<Integer> {
         int count = 0;
         for (int candidate : domain) {
             String shape = tiles.get(candidate).shape;
-            if (!shape.equals("top-v") && !shape.endsWith("-join")
+            if (!shape.equals("top-v") && !shape.equals("left-v")
+                && !shape.endsWith("-join")
                 && (keepBottomV || !shape.equals("bottom-v")))
                 filtered[count++] = candidate;
         }
@@ -2982,7 +3042,8 @@ final class TessellateCommand implements Callable<Integer> {
             case "vertical" -> new int[] {a, b, a, b};
             case "right_diagonal_corners" -> new int[] {a, b, a, b};
             case "left_diagonal_corners" -> new int[] {b, a, b, a};
-            case "right-v", "left-v" -> new int[] {a, b, a, b};
+            case "right-v" -> new int[] {a, b, a, b};
+            case "left-v" -> new int[] {b, a, b, a};
             case "top-left-horizontal-convex-elbow", "top-right-horizontal-convex-elbow",
                  "bottom-left-horizontal-convex-elbow", "bottom-right-horizontal-convex-elbow"
                 -> new int[] {a, a, b, b};
