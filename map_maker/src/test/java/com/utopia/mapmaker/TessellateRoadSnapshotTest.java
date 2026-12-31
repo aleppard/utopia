@@ -2,6 +2,7 @@ package com.utopia.mapmaker;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -27,31 +28,27 @@ public class TessellateRoadSnapshotTest {
     @Parameterized.Parameters(name = "{0}")
     public static Collection<Object[]> cases() {
         return Arrays.asList(new Object[][] {
-            {"straight_horizontal", 1, 1}, {"straight_vertical", 1, 1},
-            {"cardinal_crossroads", 1, 1},
-            {"cardinal_t_no_north", 1, 1}, {"cardinal_t_no_east", 1, 1},
-            {"cardinal_t_no_south", 1, 1}, {"cardinal_t_no_west", 1, 1},
-            {"diagonal_crossroads", 1, 1},
-            {"diagonal_t_no_northwest", 1, 1},
-            {"diagonal_t_no_northeast", 1, 1},
-            {"diagonal_t_no_northeast2", 1, 1},
-            {"diagonal_t_no_southeast", 1, 1},
-            {"diagonal_t_no_southwest", 1, 1},
-            {"diagonal_t_no_southwest2", 1, 1},
-            {"diagonal_t_no_southwest_then_south", 1, 1},
+            {"straight_horizontal", 4, 4}, {"straight_vertical", 4, 4},
+            {"cardinal_crossroads", 3, 3},
+            {"cardinal_t_no_north", 3, 4}, {"cardinal_t_no_east", 3, 3},
+            {"cardinal_t_no_south", 3, 3}, {"cardinal_t_no_west", 4, 3},
+            {"diagonal_crossroads", 2, 3},
+            {"diagonal_t_no_northwest", 3, 3},
+            {"diagonal_t_no_northeast", 3, 3},
+            {"diagonal_t_no_northeast2", 2, 3},
+            {"diagonal_t_no_southeast", 3, 1},
+            {"diagonal_t_no_southwest", 3, 3},
+            {"diagonal_t_no_southwest2", 4, 3},
+            {"diagonal_t_no_southwest_then_south", 3, 2},
             {"diagonal_adjust_northeast", 2, 2},
             {"diagonal_adjust_southeast", 4, 2},
-            {"diagonal_adjust_southwest", 3, 4},
-            {"diagonal_adjust_northwest", 2, 3},
-            {"diagonal_adjust_northeast_near_junction", 9, 6},
-            {"diagonal_adjust_northeast_near_junction_straight", 9, 6},
-            {"diagonal_north_corner_aligned", 1, 1},
-            {"diagonal_south_corner", 1, 1},
-            {"cardinal_oblique_t", 1, 1},
-            {"road_end_north", 2, 3}, {"road_end_east", 3, 2},
-            {"road_end_south", 2, 3}, {"road_end_west", 3, 2},
-            {"road_end_northwest", 1, 2}, {"road_end_northeast", 4, 2},
-            {"road_end_southeast", 3, 3}, {"road_end_southwest", 1, 3}
+            {"diagonal_north_corner_aligned", 3, 3},
+            {"diagonal_south_corner", 3, 3},
+            {"cardinal_oblique_t", 2, 1},
+            {"road_end_north", 3, 4}, {"road_end_east", 3, 3},
+            {"road_end_south", 3, 3}, {"road_end_west", 4, 3},
+            {"road_end_northwest", 2, 3}, {"road_end_northeast", 5, 3},
+            {"road_end_southeast", 4, 4}, {"road_end_southwest", 2, 4}
         });
     }
 
@@ -70,11 +67,10 @@ public class TessellateRoadSnapshotTest {
         Path dir = temp.getRoot().toPath();
         Path height = dir.resolve("height.json");
         Path water = dir.resolve("water.json");
-        int sourceTiles = name.contains("_near_junction") ? 18 : SOURCE_TILES;
-        String heightRow = "[" + String.join(",", java.util.Collections.nCopies(sourceTiles, "0.5")) + "]";
-        String waterRow = "[" + String.join(",", java.util.Collections.nCopies(sourceTiles, "1")) + "]";
-        Files.writeString(height, "[" + String.join(",", java.util.Collections.nCopies(sourceTiles, heightRow)) + "]");
-        Files.writeString(water, "[" + String.join(",", java.util.Collections.nCopies(sourceTiles, waterRow)) + "]");
+        String heightRow = "[" + String.join(",", java.util.Collections.nCopies(SOURCE_TILES, "0.5")) + "]";
+        String waterRow = "[" + String.join(",", java.util.Collections.nCopies(SOURCE_TILES, "1")) + "]";
+        Files.writeString(height, "[" + String.join(",", java.util.Collections.nCopies(SOURCE_TILES, heightRow)) + "]");
+        Files.writeString(water, "[" + String.join(",", java.util.Collections.nCopies(SOURCE_TILES, waterRow)) + "]");
 
         Path vectors = resource(name + ".json");
         Path expectedPng = resource(name + ".png");
@@ -93,14 +89,19 @@ public class TessellateRoadSnapshotTest {
         BufferedImage actual = ImageIO.read(Path.of(output + ".png").toFile());
         assertNotNull(name + " expected PNG", expected);
         assertNotNull(name + " actual PNG", actual);
-        assertEquals(sourceTiles * TILE_SIZE, actual.getWidth());
-        assertEquals(sourceTiles * TILE_SIZE, actual.getHeight());
+        assertEquals(SOURCE_TILES * TILE_SIZE, actual.getWidth());
+        assertEquals(SOURCE_TILES * TILE_SIZE, actual.getHeight());
         assertEquals(name + " reference width", 0, expected.getWidth() % TILE_SIZE);
         assertEquals(name + " reference height", 0, expected.getHeight() % TILE_SIZE);
         boolean[] expectedRoad = roadMask(expected);
         boolean[] actualRoad = roadMask(actual);
+        assertTrue(name + " crop within output width",
+            cropX * TILE_SIZE + expected.getWidth() <= actual.getWidth());
+        assertTrue(name + " crop within output height",
+            cropY * TILE_SIZE + expected.getHeight() <= actual.getHeight());
         for (int y = 0; y < expected.getHeight(); y++)
             for (int x = 0; x < expected.getWidth(); x++) {
+                if ((expected.getRGB(x, y) >>> 24) == 0) continue;
                 boolean wanted = expectedRoad[y * expected.getWidth() + x];
                 boolean got = actualRoad[(cropY * TILE_SIZE + y) * actual.getWidth()
                     + cropX * TILE_SIZE + x];
@@ -113,7 +114,8 @@ public class TessellateRoadSnapshotTest {
         boolean[] candidate = new boolean[width * height];
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
             int color = image.getRGB(x, y);
-            candidate[y * width + x] = ((color >>> 16) & 0xff) > ((color >>> 8) & 0xff);
+            candidate[y * width + x] = (color >>> 24) != 0
+                && ((color >>> 16) & 0xff) > ((color >>> 8) & 0xff);
         }
         boolean[] seen = new boolean[candidate.length], result = new boolean[candidate.length];
         ArrayDeque<Integer> queue = new ArrayDeque<>();

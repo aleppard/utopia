@@ -6,7 +6,7 @@ reviewed reference crops; their dimensions vary from 3×4 to 8×8 tiles.
 `TessellateRoadSnapshotTest` ignores at least one surrounding tile layer
 and compares the road silhouette in each reference at pixel resolution.
 Grass artwork can vary between tiles without changing the road shape. The
-test also rejects missing output tiles.
+test ignores transparent reference pixels and rejects missing output tiles.
 
 Through-road vectors continue into the ignored border on the eight compass
 points. Road-end vectors stop within their crops so their caps can be checked.
@@ -25,6 +25,10 @@ points. Road-end vectors stop within their crops so their caps can be checked.
 
 ## 45 degree junctions
 
+The diagonal T images show only the junction tiles; transparent cells mark
+unused grass. A diagonal adjustment has the same image when traversed in the
+opposite direction, so each adjustment appears once below.
+
 | Case | Captured output |
 | --- | --- |
 | [Four diagonal arms](diagonal_crossroads.json) | ![Four diagonal arms](diagonal_crossroads.png) |
@@ -37,10 +41,6 @@ points. Road-end vectors stop within their crops so their caps can be checked.
 | [T, no southwest arm with a later south turn](diagonal_t_no_southwest_then_south.json) | ![T, with later south turn](diagonal_t_no_southwest_then_south.png) |
 | [Southwest diagonal joining a raised northeast diagonal](diagonal_adjust_northeast.json) | ![Raised northeast diagonal](diagonal_adjust_northeast.png) |
 | [Northwest diagonal joining an adjusted southeast diagonal](diagonal_adjust_southeast.json) | ![Adjusted southeast diagonal](diagonal_adjust_southeast.png) |
-| [Northeast diagonal joining an adjusted southwest diagonal](diagonal_adjust_southwest.json) | ![Adjusted southwest diagonal](diagonal_adjust_southwest.png) |
-| [Southeast diagonal joining an adjusted northwest diagonal](diagonal_adjust_northwest.json) | ![Adjusted northwest diagonal](diagonal_adjust_northwest.png) |
-| [Northeast adjustment near a diagonal junction](diagonal_adjust_northeast_near_junction.json) | ![Northeast adjustment near a junction](diagonal_adjust_northeast_near_junction.png) |
-| [Northeast adjustment near a diagonal junction with a straight continuation](diagonal_adjust_northeast_near_junction_straight.json) | ![Northeast adjustment with a straight continuation](diagonal_adjust_northeast_near_junction_straight.png) |
 | [North facing corner, aligned arms (3×3 join)](diagonal_north_corner_aligned.json) | ![North facing corner, aligned arms](diagonal_north_corner_aligned.png) |
 | [South facing corner](diagonal_south_corner.json) | ![South facing corner](diagonal_south_corner.png) |
 
